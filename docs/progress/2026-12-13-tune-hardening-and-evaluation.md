@@ -28,3 +28,9 @@ The unmodified host session and Turn history suites passed 32 tests with the ori
 ## P4
 
 P3 passed 362 tests on both seeds and 50 examples. R1 through R9 passed 374 tests on both seeds, 50 examples and the quality checks. The [score reference](../../guides/score_reference.md) records formulas, deviations and limits. Embedding requests use their own options. The first scripted embedding test caught an unsupported chat retry option. After removing that option from the test transport, the known-vector fixtures passed. No live requests were made.
+
+## P5
+
+T1 through T3 cover deterministic checks, policy verdicts and named JSON or JSONL cases. T4 through T6 exercise trial identity, pass rules, incomplete evidence, execution errors, comparison in either direction, missing pairs and case-level intervals. Both seeds passed 392 tests, including all 50 examples. Quality passed.
+
+The first library-only unit run measured 88.97%. After adding tests for rejected options, bad sources, interrupted comparisons, invalid callbacks and teacher fallback, 280 tests covered 4,738 of 5,194 executable library lines (91.22%). Run `mix test test/tune --cover --seed 42` to check the 90% threshold. Mix excludes only test helper and example namespaces. The optional workbench and Mix tasks remain in the denominator.

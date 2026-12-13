@@ -209,4 +209,27 @@ defmodule Tune.Optimizers.KNNTest do
     assert direct == single
     assert direct == double
   end
+
+  test "a failed teacher preserves the labeled fallback for a custom vectorizer" do
+    teacher = Transport.script([{:http_error, 422, %{"error" => %{"message" => "bad teacher"}}}])
+    target = Transport.script([Transport.chat(label: "billing")])
+
+    {:ok, program} =
+      KNN.new(classifier(),
+        pool: @pool,
+        k: 1,
+        max_labeled_demos: 1,
+        vectorizer: fn _ -> %{"tie" => 1.0} end
+      )
+
+    assert {:ok, result} =
+             Tune.Runtime.run(program, %{ticket: "test"},
+               model: config(target),
+               teacher: config(teacher),
+               max_model_calls: 2
+             )
+
+    assert result.calls == %{target: 1, teacher: 1}
+    assert Transport.prompt_text(hd(Transport.requests(target))) =~ "refund my card payment"
+  end
 end

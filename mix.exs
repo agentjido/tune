@@ -14,6 +14,10 @@ defmodule Tune.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
+      test_coverage: [
+        ignore_modules: [~r/^Tune\.(Examples|TestSupport)\./],
+        summary: [threshold: 90]
+      ],
       aliases: aliases(),
       dialyzer: [plt_add_apps: [:mix], exclude_paths: ["test/support"]],
       name: "Tune",
