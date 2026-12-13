@@ -1,0 +1,138 @@
+defmodule Tune.Pipeline.Verification do
+  @moduledoc false
+
+  alias Tune.Case
+  alias Tune.Dataset
+  alias Tune.Error
+  alias Tune.Program
+  alias Tune.RunLimits
+  alias Tune.Score.Selector
+
+  def run(%{runner: :replay}), do: invalid("saved rows support evaluation only")
+
+  def run(tune) do
+    limits =
+      Map.merge(tune.limits, %{
+        expires_at: RunLimits.expiration(tune.limits[:deadline]),
+        cancel: tune.cancel
+      })
+
+    with {:ok, _} <- Selector.compile(tune.scores, tune.selector),
+         {:ok, signature} <- signature(tune),
+         {:ok, data} <- snapshot(tune.data, signature, limits),
+         frozen = %{tune | data: data},
+         {:ok, search} <- Tune.tune(remaining(frozen, limits, [])),
+         :ok <- complete(search.complete?, :search),
+         {:ok, validation} <-
+           Tune.compare(remaining(frozen, limits, [search]), search, split: :validation),
+         :ok <-
+           complete(valid?(validation.baseline) and valid?(validation.challenger), :validation),
+         improved = validation.challenger.selected_score > validation.baseline.selected_score,
+         target = if(improved, do: search.value, else: tune.target),
+         stages = [search, validation.baseline, validation.challenger],
+         final = remaining(%{frozen | target: target}, limits, stages),
+         {:ok, test} <- Tune.evaluate(final),
+         :ok <- complete(valid?(test), :test) do
+      {:ok,
+       %{
+         selected: if(improved, do: :candidate, else: :baseline),
+         value: target,
+         search: search,
+         validation: validation,
+         test: test,
+         calls: calls([test | stages])
+       }}
+    else
+      {:stopped, reason} -> invalid("verification stopped: #{reason}")
+      error -> error
+    end
+  rescue
+    error in [Error.Invalid.Dataset, Error.Invalid.Definition] -> {:error, error}
+  end
+
+  defp signature(%{runner: nil, target: program}), do: Program.signature(program)
+  defp signature(_), do: {:ok, nil}
+
+  defp complete(true, _), do: :ok
+  defp complete(false, stage), do: invalid("#{stage} failed or was incomplete")
+
+  defp valid?(evaluation) do
+    evaluation.complete? and evaluation.eligible? and
+      Enum.all?(evaluation.observations, &(&1.status == :ok))
+  end
+
+  defp remaining(tune, limits, stages) do
+    used = stages |> calls() |> Map.values() |> Enum.sum()
+
+    remaining =
+      if limits.expires_at,
+        do: Map.put(tune.limits, :deadline, RunLimits.remaining(limits.expires_at)),
+        else: tune.limits
+
+    remaining =
+      if limits[:model_calls],
+        do: Map.put(remaining, :model_calls, max(0, limits.model_calls - used)),
+        else: remaining
+
+    %{tune | limits: remaining}
+  end
+
+  defp calls(stages) do
+    Enum.reduce(stages, %{}, fn stage, acc ->
+      Map.merge(acc, stage.calls, fn _, a, b -> a + b end)
+    end)
+  end
+
+  defp snapshot(data, signature, limits) do
+    splits =
+      if Map.has_key?(data, :train), do: [:train, :validation, :test], else: [:validation, :test]
+
+    Enum.reduce_while(splits, {:ok, %{}, MapSet.new()}, fn split, {:ok, frozen, seen} ->
+      with {:ok, factory} <- Dataset.factory(data, split),
+           {:ok, rows, false} <- Dataset.snapshot(factory, split, limits),
+           {:ok, cases} <- Case.compare_rows(signature, rows),
+           {:ok, seen} <- unique(rows, cases, split, seen) do
+        {:cont, {:ok, Map.put(frozen, split, cases), seen}}
+      else
+        {:ok, _, true} -> {:halt, invalid("#{split} data exceeds the case limit")}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, frozen, _} -> {:ok, frozen}
+      error -> error
+    end
+  end
+
+  defp unique(rows, cases, split, seen) do
+    Enum.zip(rows, cases)
+    |> Enum.reduce_while({:ok, seen}, fn {raw, row}, {:ok, acc} ->
+      key = digest(row)
+      explicit = is_map(raw) and (Map.has_key?(raw, :id) or Map.has_key?(raw, "id"))
+      id = {:id, row.id}
+
+      cond do
+        MapSet.member?(acc, key) -> {:halt, invalid("reused input in #{split}")}
+        explicit and MapSet.member?(acc, id) -> {:halt, invalid("reused case ID in #{split}")}
+        explicit -> {:cont, {:ok, acc |> MapSet.put(key) |> MapSet.put(id)}}
+        true -> {:cont, {:ok, MapSet.put(acc, key)}}
+      end
+    end)
+  end
+
+  def inputs(rows), do: MapSet.new(rows, &digest/1)
+
+  defp digest(row) do
+    :crypto.hash(:sha256, :erlang.term_to_binary(row.input, [:deterministic]))
+  end
+
+  def check_test(:test, %Tune.Result{metadata: %{seen_inputs: seen}}, rows) do
+    if Enum.any?(rows, &MapSet.member?(seen, digest(&1))),
+      do: invalid("test input was used during search"),
+      else: :ok
+  end
+
+  def check_test(_, _, _), do: :ok
+
+  defp invalid(message), do: {:error, Error.Invalid.Definition.exception(message: message)}
+end

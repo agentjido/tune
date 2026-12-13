@@ -63,7 +63,8 @@ defmodule Tune.Pipeline.Compiler do
          :ok <- compatible_signatures(signature, winner_signature),
          {:ok, rows, truncated?} <- Dataset.snapshot(factory, split, limits),
          :ok <- require_comparison_cases(rows, limits[:cases]),
-         {:ok, rows} <- normalize_comparison_cases(signature, rows) do
+         {:ok, rows} <- normalize_comparison_cases(signature, rows),
+         :ok <- Tune.Pipeline.Verification.check_test(split, candidate, rows) do
       Dataset.report(limits, split, :effective, rows)
       baseline = compare_target(tune, original_runner, rows, selector, study, truncated?)
       study = Study.account_score(study, baseline)

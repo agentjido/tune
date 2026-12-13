@@ -100,6 +100,7 @@ defmodule Tune.Search.Program do
       stop_reason: Context.stop_reason(ctx) || if(ok?, do: :completed, else: :failed),
       metadata: %{
         strategy: ctx.optimizer,
+        seen_inputs: Tune.Pipeline.Verification.inputs(ctx.train ++ ctx.validation),
         seed: Context.seed(ctx),
         max_model_calls: Context.max_model_calls(ctx),
         models: describe_models(Keyword.fetch!(ctx.run_options, :models)),

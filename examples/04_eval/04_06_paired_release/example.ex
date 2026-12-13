@@ -6,7 +6,7 @@ defmodule Tune.Examples.ReleaseGate do
 
     study =
       Tune.new(original, run: &route/2)
-      |> Tune.data(validation: [%{input: :standard, expected: "billing"}])
+      |> Tune.data(validation: [%{input: :invoice, expected: "billing"}])
       |> Tune.vary(policy: [:baseline, :challenger])
       |> Tune.score(:route, fn row, output -> if row.expected == output, do: 1, else: 0 end)
       |> Tune.search(:grid)

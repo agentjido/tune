@@ -206,6 +206,17 @@ defmodule Tune do
     end
   end
 
+  @doc """
+  Verifies a search on finite, disjoint datasets. Reads each source once.
+
+  Requires validation and test cases. Rejects repeated inputs and explicit IDs,
+  incomplete stages and failed checks. Scores both targets again on validation,
+  keeps the original on ties and evaluates only the selected value on test.
+  The search, validation and test share one deadline and managed call limit.
+  """
+  @spec verify(t()) :: {:ok, map()} | {:error, Exception.t()}
+  def verify(%__MODULE__{} = tune), do: Tune.Pipeline.Verification.run(tune)
+
   @doc "Builds a versioned artifact from a completed tuning result."
   @spec dump(Result.t()) :: {:ok, Artifact.t()} | {:error, Exception.t()}
   def dump(%Result{} = result), do: Artifact.from_result(result)
