@@ -32,3 +32,11 @@ The two searches produced identical candidate IDs, notes, winner and counts.
 Changes to the train set, target, seed and call allowance were refused without
 a request. Checkpoints are private values for one BEAM instance. They cannot
 recover a stopped VM.
+
+## V4
+
+Eleven focused tests passed. Synthetic ATIF-v1.8 data covered copied context,
+refusal, retry, missing outcomes, duplicate and unmatched results, session
+mismatch and secret removal. A returned result requires independent host
+verification. On a four-row classification fixture accuracy was 1/2 and
+macro F1 was 2/9. The repeated-token case scored 2/3.
