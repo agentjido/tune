@@ -15,7 +15,7 @@ defmodule Tune.Optimizers.ExampleSets do
   Builds one candidate of DSPy's random-search sequence by seed:
   `-3` is the unchanged program, `-2` labeled demonstrations, `-1` an
   unshuffled bootstrap, and `0..` bootstraps from shuffled training data with a
-  random demonstration count in `1..max_bootstrapped_demos`.
+  random demonstration count up to the configured maximum. Zero disables bootstrap.
   """
   @spec build(integer(), map(), Tune.t(), Context.t()) ::
           {:ok, String.t(), Tune.t(), Context.t()} | {:error, Context.t()}
@@ -40,12 +40,19 @@ defmodule Tune.Optimizers.ExampleSets do
   def build(seed, config, program, ctx) when seed >= 0 do
     boot = bootstrap_config(config)
     {train, ctx} = Context.shuffle(ctx, ctx.train)
-    {size, ctx} = Context.uniform(ctx, max(boot.max_bootstrapped_demos, 1))
+    {size, ctx} = demo_count(boot.max_bootstrapped_demos, ctx)
 
-    case BootstrapFewShot.build(%{boot | max_bootstrapped_demos: size + 1}, program, train, ctx) do
+    case BootstrapFewShot.build(%{boot | max_bootstrapped_demos: size}, program, train, ctx) do
       {:ok, candidate, ctx} -> {:ok, "bootstrap_#{seed}", candidate, ctx}
       {:error, _error, ctx} -> {:error, ctx}
     end
+  end
+
+  defp demo_count(0, ctx), do: {0, ctx}
+
+  defp demo_count(limit, ctx) do
+    {index, ctx} = Context.uniform(ctx, limit)
+    {index + 1, ctx}
   end
 
   @doc "Builds up to `count` bootstrapped sets: unshuffled first, then shuffled."

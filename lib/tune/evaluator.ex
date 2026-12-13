@@ -32,7 +32,6 @@ defmodule Tune.Evaluator do
     expires_at = limits[:expires_at] || RunLimits.expiration(limits[:deadline])
     limits = Map.put(limits, :expires_at, expires_at)
     concurrency = row_concurrency(limits)
-    {:ok, supervisor} = Task.Supervisor.start_link()
     reason = stop_reason(expires_at, limits)
 
     state = %{
@@ -46,6 +45,8 @@ defmodule Tune.Evaluator do
           do: {[], []}
         )
     }
+
+    {:ok, supervisor} = Task.Supervisor.start_link()
 
     try do
       source

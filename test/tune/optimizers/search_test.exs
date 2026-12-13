@@ -297,4 +297,60 @@ defmodule Tune.Optimizers.SearchTest do
       assert report.calls.target == evaluated * 2
     end
   end
+
+  test "zero demo limits suppress all teacher requests even for shuffled candidates" do
+    for {optimizer, opts} <- [
+          {BootstrapFewShotWithRandomSearch, [num_candidate_programs: 1]},
+          {BootstrapFewShotWithOptuna, [num_demo_sets: 2, num_trials: 2]},
+          {Tune.Optimizers.MIPROv2, [num_candidates: 3, num_trials: 2]}
+        ] do
+      teacher = teacher()
+      proposal = Transport.respond_with(fn _ -> Transport.chat(instructions: "Use billing") end)
+      opts = opts ++ [max_bootstrapped_demos: 0, max_labeled_demos: 0, accept_score: 1]
+
+      assert {:ok, _, result} =
+               Tune.TestSupport.Search.run(classifier(),
+                 search: {optimizer, opts},
+                 train: train(3),
+                 validation: val(1),
+                 metric: &metric/2,
+                 model: config(target(fn _, _ -> "billing" end)),
+                 teacher: config(teacher),
+                 proposal: config(proposal),
+                 model_calls: 50
+               )
+
+      assert Transport.requests(teacher) == []
+      assert Enum.all?(result.history, &(&1.value.demos == []))
+    end
+  end
+
+  test "ineligible minimized trials do not feed a raw objective back into TPE" do
+    for {strategy, options} <- [
+          {BootstrapFewShotWithOptuna, [num_demo_sets: 1]},
+          {Tune.Optimizers.MIPROv2, [num_candidates: 1]}
+        ] do
+      study =
+        classifier()
+        |> Tune.new(
+          model: config(teacher()),
+          teacher: config(teacher()),
+          proposal: config(teacher())
+        )
+        |> Tune.data(train: train(1), validation: val(1))
+        |> Tune.score(:objective, fn _ -> 100 end)
+        |> Tune.score(:cost, fn _ -> {:error, :unknown} end, direction: :minimize)
+        |> Tune.select(:cost)
+        |> Tune.search(
+          strategy,
+          options ++
+            [num_trials: 2, max_bootstrapped_demos: 0, max_labeled_demos: 0, accept_score: 1]
+        )
+        |> Tune.limit(model_calls: 50)
+
+      assert {:error, %{report: report}} = Tune.tune(study)
+      assert report.metadata.notes.trials == []
+      refute report.best
+    end
+  end
 end

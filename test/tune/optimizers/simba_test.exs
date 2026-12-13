@@ -151,4 +151,45 @@ defmodule Tune.Optimizers.SIMBATest do
     assert a == b
     assert ra.metadata.notes.steps == rb.metadata.notes.steps
   end
+
+  test "failed scores cannot teach a cheaper demonstration" do
+    for selector <- [:cost, [weighted: [cost: 1, quality: 1]]] do
+      stub =
+        Transport.respond_with(fn body ->
+          cond do
+            demo?(body) -> Transport.chat(label: "cheap")
+            Transport.last_user_text(body) =~ "invalid" -> Transport.chat(label: "invalid")
+            true -> Transport.chat(label: "expensive")
+          end
+        end)
+
+      score = fn
+        %{"label" => "invalid"} -> {:error, :unusable}
+        %{"label" => "cheap"} -> 1
+        _ -> 10
+      end
+
+      assert {:ok, result} =
+               classifier()
+               |> Tune.new(model: config(stub), proposal: config(proposal()))
+               |> Tune.data(train: rows(["invalid", "valid"]), validation: rows(["held out"]))
+               |> Tune.score(:cost, score, direction: :minimize, range: {0, 10}, failure_score: 0)
+               |> Tune.score(:quality, fn _ -> 1 end, range: {0, 1})
+               |> Tune.select(selector)
+               |> Tune.search(SIMBA,
+                 bsz: 2,
+                 num_candidates: 2,
+                 max_steps: 1,
+                 strategies: [:append_a_demo]
+               )
+               |> Tune.limit(model_calls: 40)
+               |> Tune.tune()
+
+      assert Enum.all?(result.history, fn c ->
+               Enum.all?(c.value.demos, &(&1.outputs["label"] != "invalid"))
+             end)
+
+      assert result.value.demos == []
+    end
+  end
 end
