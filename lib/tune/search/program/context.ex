@@ -201,6 +201,7 @@ defmodule Tune.Search.Program.Context do
       case reason do
         :deadline -> {:timeout, "optimization deadline reached"}
         :cancelled -> {:cancelled, "optimization cancelled"}
+        :case_limit -> {:cases, "optimization case limit reached"}
         :evaluation_limit -> {:evaluations, "optimization evaluation limit reached"}
         _ -> {:model_calls, "optimization call limit reached"}
       end

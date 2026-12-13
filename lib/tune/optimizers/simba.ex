@@ -330,10 +330,11 @@ defmodule Tune.Optimizers.SIMBA do
   end
 
   defp sample_program(config, pool, ctx) do
-    weights =
-      Enum.map(pool, fn entry ->
-        :math.exp(if(entry.scores == [], do: 0.0, else: mean(entry.scores)) / config.temperature)
-      end)
+    scores =
+      Enum.map(pool, fn entry -> if entry.scores == [], do: 0.0, else: mean(entry.scores) end)
+
+    maximum = Enum.max(scores)
+    weights = Enum.map(scores, &:math.exp((&1 - maximum) / config.temperature))
 
     {r, ctx} = Context.random(ctx)
     target = r * Enum.sum(weights)

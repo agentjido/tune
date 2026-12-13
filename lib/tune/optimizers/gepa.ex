@@ -40,8 +40,14 @@ defmodule Tune.Optimizers.GEPA do
     predictors = Shared.predictors(program)
     names = config.predictors || Enum.map(predictors, &elem(&1, 0))
 
-    case names -- Enum.map(predictors, &elem(&1, 0)) do
-      [] ->
+    unknown = names -- Enum.map(predictors, &elem(&1, 0))
+
+    cond do
+      names == [] ->
+        {:error, elem(Shared.option_error(:predictors, "at least one predictor is required"), 1),
+         ctx}
+
+      unknown == [] ->
         Reflective.run(
           config,
           program,
@@ -49,7 +55,7 @@ defmodule Tune.Optimizers.GEPA do
           ctx
         )
 
-      unknown ->
+      true ->
         {:error,
          elem(Shared.option_error(:predictors, "unknown predictors: #{inspect(unknown)}"), 1),
          ctx}

@@ -81,7 +81,12 @@ defmodule Tune.Search.Genetic do
           if state.config.initial_population == nil and population != [],
             do: hd(population).evaluation
 
-        finish_generation(%{state | baseline: baseline}, population, length(requests), nil)
+        finish_generation(
+          %{state | baseline: baseline},
+          population,
+          state.config.population_size,
+          nil
+        )
 
       reason ->
         stop(state, reason)
@@ -134,6 +139,9 @@ defmodule Tune.Search.Genetic do
     cond do
       Study.stop_reason(state.study) ->
         state
+
+      not complete? ->
+        stop(state, :evaluation_limit)
 
       best && reached_target?(state, best) ->
         stop(state, :target_score)

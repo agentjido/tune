@@ -86,12 +86,14 @@ defmodule Tune.Comparison do
   defp summarize(score, ids, rows) do
     changes = Enum.map(ids, &rows[&1].metrics[score.name])
     paired = Enum.filter(changes, &is_number(&1.delta))
-    delta = mean(paired, :delta)
+    baseline = mean(paired, :baseline)
+    challenger = mean(paired, :challenger)
+    delta = if baseline, do: challenger - baseline
 
     %{
       direction: score.direction,
-      baseline_mean: mean(paired, :baseline),
-      challenger_mean: mean(paired, :challenger),
+      baseline_mean: baseline,
+      challenger_mean: challenger,
       paired_count: length(paired),
       delta: delta,
       status: if(delta, do: classify(delta, score.direction), else: :unpaired),
@@ -105,5 +107,9 @@ defmodule Tune.Comparison do
   defp classify(_delta, _direction), do: :regressed
 
   defp mean([], _key), do: nil
-  defp mean(changes, key), do: Enum.sum_by(changes, &Map.fetch!(&1, key)) / length(changes)
+
+  defp mean(changes, key) do
+    sum = changes |> Enum.map(&Map.fetch!(&1, key)) |> Enum.sort() |> Enum.sum()
+    sum / length(changes)
+  end
 end

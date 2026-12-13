@@ -192,4 +192,30 @@ defmodule Tune.Optimizers.SIMBATest do
       assert result.value.demos == []
     end
   end
+
+  test "softmax remains stable at low temperatures and high scores" do
+    for {temperature, reward} <- [{0.001, 1}, {0.2, 200}] do
+      target =
+        Transport.respond_with(fn body ->
+          yes = demo?(body) or Transport.last_user_text(body) =~ "easy"
+          Transport.chat(label: if(yes, do: "billing", else: "bug"))
+        end)
+
+      assert {:ok, best, report} =
+               Tune.TestSupport.Search.run(classifier(),
+                 search:
+                   {SIMBA,
+                    temperature: temperature, bsz: 2, max_steps: 2, strategies: [:append_a_demo]},
+                 train: rows(["easy", "hard"]),
+                 validation: rows(["unknown"]),
+                 model: config(target),
+                 proposal: config(proposal()),
+                 model_calls: 100,
+                 metric: fn _, output -> if output["label"] == "billing", do: reward, else: 0 end
+               )
+
+      assert best.demos != []
+      assert report.best.evaluation.selected_score == reward
+    end
+  end
 end
