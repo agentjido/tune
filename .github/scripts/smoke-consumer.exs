@@ -15,8 +15,8 @@ for {app, _, _} <- Application.loaded_applications() do
   false = app in [:jido, :jidoka]
 end
 
-if source = System.get_env("TUNE_SMOKE_SOURCE") do
-  Code.require_file("examples/04_eval/04_07_agent_evidence/example.ex", source)
+if System.get_env("TUNE_SMOKE_SOURCE") do
+  Code.require_file("../../examples/04_eval/04_07_agent_evidence/example.ex", __DIR__)
   {:ok, report} = apply(Tune.Examples.AgentEvidence, :replay, [])
   true = report.forward.passed
   false = report.reverse.passed
