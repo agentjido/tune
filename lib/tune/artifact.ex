@@ -74,7 +74,7 @@ defmodule Tune.Artifact do
   end
 
   defp project_result(%Result{metadata: %{strategy: strategy}} = result)
-       when strategy in [:genetic, :grid] do
+       when strategy in [:genetic, :grid, :gepa] do
     with {:ok, parameters} <- Generic.project(result.parameters) do
       new(%{
         version: @generic_version,

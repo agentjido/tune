@@ -16,6 +16,7 @@ defmodule Tune.Search.Program.Context do
   alias Tune.Search.Study
 
   defstruct [
+    :host,
     :optimizer,
     :failure_score,
     :run_options,
@@ -31,6 +32,7 @@ defmodule Tune.Search.Program.Context do
   @spec new(keyword()) :: t()
   def new(opts) do
     %__MODULE__{
+      host: Keyword.get(opts, :host),
       optimizer: Keyword.fetch!(opts, :optimizer),
       failure_score: Keyword.get(opts, :failure_score),
       run_options: Keyword.fetch!(opts, :run_options),
@@ -102,7 +104,12 @@ defmodule Tune.Search.Program.Context do
   @spec evaluate(t(), Program.t(), [Case.t()]) :: {Evaluation.t(), t()}
   def evaluate(%__MODULE__{} = ctx, program, cases) do
     limits = Study.evaluation_limits(ctx.study)
-    runner = target_runner(program, ctx.run_options, :target, limits[:deadline])
+
+    runner =
+      case ctx.host do
+        nil -> target_runner(program, ctx.run_options, :target, limits[:deadline])
+        {run, _} -> &Tune.Search.Generic.invoke(run, program, &1)
+      end
 
     case Study.limit_reason(ctx.study) do
       nil ->
@@ -134,7 +141,12 @@ defmodule Tune.Search.Program.Context do
 
   @spec consider(t(), Program.t(), Evaluation.t() | nil, map()) :: {String.t(), t()}
   def consider(%__MODULE__{} = ctx, program, evaluation, metadata \\ %{}) do
-    {:ok, parameters} = Program.parameters(program)
+    {:ok, parameters} =
+      case ctx.host do
+        nil -> Program.parameters(program)
+        {_, key} -> {:ok, Map.take(program, [key])}
+      end
+
     {candidate, study} = Study.record(ctx.study, program, parameters, evaluation, metadata)
 
     Study.emit(study, %{

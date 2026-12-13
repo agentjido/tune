@@ -151,6 +151,9 @@ defmodule Tune.Pipeline.Compiler do
 
   def tune(%{runner: :replay}), do: invalid(:search, "saved rows support evaluation only")
 
+  def tune(%{strategy: {:gepa, opts}} = tune),
+    do: Tune.Search.HostGEPA.run(tune, opts, run_limits(tune))
+
   def tune(%{} = tune) do
     with {:ok, strategy, opts} <- generic_strategy(tune.strategy),
          :ok <- require_score_call_limit(tune),

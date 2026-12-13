@@ -19,7 +19,7 @@ defmodule Tune.Pipeline.Verification do
 
     with {:ok, _} <- Selector.compile(tune.scores, tune.selector),
          {:ok, signature} <- signature(tune),
-         {:ok, data} <- snapshot(tune.data, signature, limits),
+         {:ok, data} <- snapshot(tune.data, signature, limits, splits(tune.data), :raw),
          frozen = %{tune | data: data},
          {:ok, search} <- Tune.tune(remaining(frozen, limits, [])),
          :ok <- complete(search.complete?, :search),
@@ -83,16 +83,17 @@ defmodule Tune.Pipeline.Verification do
     end)
   end
 
-  defp snapshot(data, signature, limits) do
-    splits =
-      if Map.has_key?(data, :train), do: [:train, :validation, :test], else: [:validation, :test]
+  defp splits(data),
+    do:
+      if(Map.has_key?(data, :train), do: [:train, :validation, :test], else: [:validation, :test])
 
+  def snapshot(data, signature, limits, splits, mode) do
     Enum.reduce_while(splits, {:ok, %{}, MapSet.new()}, fn split, {:ok, frozen, seen} ->
       with {:ok, factory} <- Dataset.factory(data, split),
            {:ok, rows, false} <- Dataset.snapshot(factory, split, limits),
            {:ok, cases} <- Case.compare_rows(signature, rows),
            {:ok, seen} <- unique(rows, cases, split, seen) do
-        {:cont, {:ok, Map.put(frozen, split, cases), seen}}
+        {:cont, {:ok, Map.put(frozen, split, if(mode == :raw, do: rows, else: cases)), seen}}
       else
         {:ok, _, true} -> {:halt, invalid("#{split} data exceeds the case limit")}
         error -> {:halt, error}

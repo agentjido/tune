@@ -120,12 +120,12 @@ defmodule Tune.Optimizers.Reflective do
     component = Enum.at(components, rem(index, length(components)))
     state = put_in(state.next_component[parent.id], index + 1)
     {batch, state} = minibatch(config, state)
-    {traces, ctx} = traces(parent.program, batch, ctx)
+    {parent_total, feedback, ctx} = evidence(parent.program, batch, ctx)
 
-    parent_total =
-      if Enum.all?(traces, &is_number(&1.score)), do: Enum.sum(Enum.map(traces, & &1.score))
-
-    {text, ctx} = component.propose.(ctx, component.get.(parent.program), render(traces))
+    {text, ctx} =
+      if feedback && not Context.exhausted?(ctx),
+        do: component.propose.(ctx, component.get.(parent.program), feedback),
+        else: {nil, ctx}
 
     with text when is_binary(text) <- text,
          false <- text == component.get.(parent.program),
@@ -172,6 +172,30 @@ defmodule Tune.Optimizers.Reflective do
       _ ->
         {log(state, iteration, :reflect, parent.id, component.name, false, nil, parent_total),
          ctx}
+    end
+  end
+
+  defp evidence(program, batch, %{host: nil} = ctx) do
+    {traces, ctx} = traces(program, batch, ctx)
+    total = if Enum.all?(traces, &is_number(&1.score)), do: Enum.sum(Enum.map(traces, & &1.score))
+    {total, render(traces), ctx}
+  end
+
+  defp evidence(target, batch, ctx) do
+    {evaluation, ctx} = Context.evaluate(ctx, target, batch)
+
+    if evaluation.eligible? and Enum.all?(evaluation.observations, &(&1.status == :ok)) do
+      rows =
+        Enum.map(evaluation.observations, fn row ->
+          %{
+            score: row.metadata.selected_score,
+            feedback: Map.take(row.feedback, Tune.Score.Selector.names(ctx.selector))
+          }
+        end)
+
+      {Enum.sum(Enum.map(rows, & &1.score)), JSON.encode!(rows), ctx}
+    else
+      {nil, nil, ctx}
     end
   end
 
