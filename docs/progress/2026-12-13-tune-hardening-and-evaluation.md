@@ -24,3 +24,7 @@ J1, J2, A1 and A2 use the same scores for plain callbacks and replay. Six tests 
 J3 ran against an isolated archive of Jidoka 1b0825bf with its test database and mocked inference. A temporary host test bound a synthetic lookup action to the existing fixture slot. It checked the active definition version, recovered the identical Turn without a second execution and rejected a different Agent. It saved [four synthetic rows](../../test/fixtures/agents) for a guess, success, failure and retry. Both revisions returned “open”. The guess earned 0.75 for attempts and 0 for completion. A failed lookup earned 1 for attempts and 0 for completion. Success and retry earned 1 for both.
 
 The unmodified host session and Turn history suites passed 32 tests with the original fixture configuration, including unknown outcome recovery, split entries, room scope and denied reads. This verifies the desktop test host only. No production storage, server database or real tools were used.
+
+## P4
+
+P3 passed 362 tests on both seeds and 50 examples. R1 through R9 passed 374 tests on both seeds, 50 examples and the quality checks. The [score reference](../../guides/score_reference.md) records formulas, deviations and limits. Embedding requests use their own options. The first scripted embedding test caught an unsupported chat retry option. After removing that option from the test transport, the known-vector fixtures passed. No live requests were made.

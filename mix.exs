@@ -83,6 +83,7 @@ defmodule Tune.MixProject do
        ]},
       {"Evaluation",
        [
+         {"Score Reference", "guides/score_reference.md"},
          {"Replay JSONL", "guides/examples/replay-jsonl.livemd"},
          {"Score Retrieval", "guides/examples/score-retrieval.livemd"}
        ]},

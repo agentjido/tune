@@ -27,6 +27,9 @@ defmodule Tune.AgentTrace do
     max_tool_calls: Zoi.integer() |> Zoi.min(0) |> Zoi.optional()
   }
   @expected Map.merge(@policy, %{
+              reference: @text |> Zoi.optional(),
+              topics: @names |> Zoi.optional(),
+              tool_calls: Zoi.array(Zoi.map()) |> Zoi.optional(),
               outcome: @text |> Zoi.optional(),
               response: @text |> Zoi.optional(),
               rubric: @text |> Zoi.optional()
@@ -60,6 +63,7 @@ defmodule Tune.AgentTrace do
            }),
          {:ok, input} <- fields(fields.input, @input),
          {:ok, expected} <- fields(fields.expected, @expected),
+         {:ok, expected} <- reference_calls(expected, Keyword.get(opts, :arguments, false)),
          {:ok, meta} <- fields(fields.metadata, @meta),
          {:ok, output} <- fields(fields.output, @output),
          {:ok, calls} <-
@@ -112,6 +116,13 @@ defmodule Tune.AgentTrace do
 
   defp valid_key?(map, k) when is_atom(k), do: not Map.has_key?(map, Atom.to_string(k))
   defp valid_key?(_, k), do: is_binary(k)
+
+  defp reference_calls(%{tool_calls: items} = expected, arguments?) do
+    with {:ok, calls} <- parse_calls(items, arguments?),
+         do: {:ok, %{expected | tool_calls: calls}}
+  end
+
+  defp reference_calls(expected, _), do: {:ok, expected}
 
   defp parse_calls(nil, _), do: {:ok, nil}
 
