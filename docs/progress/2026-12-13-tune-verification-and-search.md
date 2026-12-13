@@ -23,3 +23,12 @@ passed. A scripted proposal changed the lookup score from zero to one.
 The proposal contained the selected feedback. The tests rejected exposure
 of private inputs, output, other feedback and target fields. A fresh host
 kept its own private field when it loaded the learned instruction.
+
+## V3
+
+All 14 callback and reflective checks passed. Three uninterrupted iterations
+and a pause after the first followed by resume made six proposal calls total.
+The two searches produced identical candidate IDs, notes, winner and counts.
+Changes to the train set, target, seed and call allowance were refused without
+a request. Checkpoints are private values for one BEAM instance. They cannot
+recover a stopped VM.

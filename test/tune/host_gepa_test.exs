@@ -62,6 +62,42 @@ defmodule Tune.HostGEPATest do
     assert comparison.metrics.success.delta == 1
   end
 
+  test "pause and resume preserve the frontier, budget, history and next training batch" do
+    {tune, stub} = study()
+    {:gepa, opts} = tune.strategy
+    opts = Keyword.put(opts, :max_iterations, 3)
+    assert {:ok, full} = Tune.tune(Tune.search(tune, :gepa, opts))
+    owner = self()
+
+    pause = fn saved ->
+      send(owner, {:saved, saved})
+      :halt
+    end
+
+    assert {:ok, first} =
+             tune |> Tune.search(:gepa, opts ++ [on_checkpoint: pause]) |> Tune.tune()
+
+    assert first.stop_reason == :paused
+    refute first.complete?
+    assert first.calls == %{proposal: 1}
+    assert_received {:saved, %{iteration: 1} = saved}
+    refute inspect(saved) =~ "private"
+    restart = Tune.search(tune, :gepa, opts ++ [resume: saved])
+    assert {:ok, resumed} = Tune.tune(restart)
+    assert resumed.complete?
+    assert resumed.calls == full.calls
+    assert resumed.value == full.value
+    assert resumed.metadata.notes == full.metadata.notes
+    assert Enum.map(resumed.history, & &1.id) == Enum.map(full.history, & &1.id)
+    assert length(Transport.requests(stub)) == 6
+    assert {:error, _} = restart |> Tune.data(train: [1]) |> Tune.tune()
+    assert {:error, _} = restart |> Tune.limit(seed: 21) |> Tune.tune()
+    assert {:error, _} = restart |> Tune.limit(model_calls: 20) |> Tune.tune()
+    assert {:error, _} = Tune.tune(%{restart | target: %{rule: "new"}})
+    assert {:error, _} = tune |> Tune.search(:gepa, opts ++ [resume: :bad]) |> Tune.tune()
+    assert Transport.requests(stub) == []
+  end
+
   test "invalid targets, missing roles, budgets, bad sources and overlap fail before proposals" do
     {tune, stub} = study()
 

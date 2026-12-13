@@ -25,6 +25,7 @@ defmodule Tune.Optimizers.Reflective do
 
   alias Tune.Case
   alias Tune.Evaluation
+  alias Tune.Optimizers.Checkpoint
   alias Tune.Optimizers.Shared
   alias Tune.Search.Program.Context
 
@@ -40,6 +41,8 @@ defmodule Tune.Optimizers.Reflective do
     Zoi.keyword(
       fields ++
         [
+          on_checkpoint: Zoi.function(arity: 1) |> Zoi.optional(),
+          resume: Zoi.any() |> Zoi.optional(),
           max_iterations: Zoi.integer() |> Zoi.positive() |> Zoi.default(8),
           minibatch_size: Zoi.integer() |> Zoi.positive() |> Zoi.default(3),
           use_merge: Zoi.boolean() |> Zoi.default(true),
@@ -52,6 +55,20 @@ defmodule Tune.Optimizers.Reflective do
   @spec run(map(), Tune.t(), [component()], Context.t()) ::
           {:ok, Tune.t(), Context.t()} | {:error, term(), Context.t()}
   def run(config, program, components, ctx) do
+    case Checkpoint.prepare(config, program, ctx) do
+      {:ok, config, start} ->
+        {state, ctx, next} = initialize(start, program, components, ctx)
+        {state, ctx} = loop(config, components, state, ctx, next)
+        finish(state, ctx)
+
+      {:error, error} ->
+        {:error, error, ctx}
+    end
+  end
+
+  defp initialize({_, _, _} = start, _, _, _), do: start
+
+  defp initialize(:start, program, components, ctx) do
     {evaluation, ctx} = Context.evaluate_validation(ctx, program)
     {id, ctx} = Context.consider(ctx, program, evaluation, %{label: "baseline", parents: []})
     {order, ctx} = Context.shuffle(ctx, ctx.train)
@@ -66,9 +83,10 @@ defmodule Tune.Optimizers.Reflective do
       log: []
     }
 
-    {state, ctx} =
-      if evaluation.complete?, do: loop(config, components, state, ctx, 1), else: {state, ctx}
+    {state, ctx, 1}
+  end
 
+  defp finish(state, ctx) do
     ctx =
       ctx
       |> Context.note(:iterations, Enum.reverse(state.log))
@@ -110,7 +128,11 @@ defmodule Tune.Optimizers.Reflective do
           reflect(config, components, state, ctx, iteration)
         end
 
-      loop(config, components, state, ctx, iteration + 1)
+      if not Context.exhausted?(ctx) and Checkpoint.pause?(config, iteration, state, ctx) do
+        {state, Context.stop(ctx, :paused)}
+      else
+        loop(config, components, state, ctx, iteration + 1)
+      end
     end
   end
 
