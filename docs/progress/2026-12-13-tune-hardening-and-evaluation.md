@@ -16,3 +16,11 @@ See the [plan](../plans/2026-12-13-tune-hardening-and-evaluation.md). All model 
 On Elixir 1.20.5 and OTP 29, both seeds (42 and 17) passed 356 tests. All 50 example tests passed. Format, compilation with warnings as errors, Credo, Dialyzer, documentation build and link checks passed.
 
 D3 confirmed. Preserve the four checks for valid policies and report an input error for an invalid maximum.
+
+## P3
+
+J1, J2, A1 and A2 use the same scores for plain callbacks and replay. Six tests cover the refund policy, the ticket cases, redaction, invalid replies and call limits. D3 rejects negative, fractional, null and string maxima.
+
+J3 ran against an isolated archive of Jidoka 1b0825bf with its test database and mocked inference. A temporary host test bound a synthetic lookup action to the existing fixture slot. It checked the active definition version, recovered the identical Turn without a second execution and rejected a different Agent. It saved [four synthetic rows](../../test/fixtures/agents) for a guess, success, failure and retry. Both revisions returned “open”. The guess earned 0.75 for attempts and 0 for completion. A failed lookup earned 1 for attempts and 0 for completion. Success and retry earned 1 for both.
+
+The unmodified host session and Turn history suites passed 32 tests with the original fixture configuration, including unknown outcome recovery, split entries, room scope and denied reads. This verifies the desktop test host only. No production storage, server database or real tools were used.
