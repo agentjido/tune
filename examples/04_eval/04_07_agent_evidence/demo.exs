@@ -14,3 +14,9 @@ IO.puts(
 )
 
 IO.puts("Recommend the verified candidate. Hold the interrupted run.")
+
+pilot = AgentEvidence.Pilot.run()
+:gepa = pilot.preferred
+false = pilot.grid.passed
+true = pilot.gepa.passed
+IO.puts(JSON.encode!(pilot))
