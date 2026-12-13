@@ -184,4 +184,47 @@ defmodule Tune.AdapterTest do
       "==== #{message.role}\n#{text}\n"
     end)
   end
+
+  test "mixed scalar unions retain the type when a demonstration is replayed" do
+    schema = Zoi.union([Zoi.string(), Zoi.integer()])
+    {:ok, signature} = Signature.new(inputs: [q: schema], outputs: [res: schema])
+
+    for adapter <- [Adapter.Chat, Adapter.XML, Adapter.JSON],
+        value <- ["10", 10, "hello", "null", ""] do
+      {:ok, opts} =
+        adapter.normalize_options(if adapter == Adapter.JSON, do: [mode: :text], else: [])
+
+      {:ok, demo} = Demo.new(signature, %{inputs: %{q: value}, outputs: %{res: value}})
+      assert {:ok, %{context: context}} = adapter.render(signature, [demo], demo.inputs, opts)
+      message = Enum.find(context.messages, &(&1.role == :assistant))
+      text = Enum.map_join(message.content, "", & &1.text)
+      assert {:ok, %{"res" => ^value}} = adapter.parse(signature, {:text, text}, opts)
+    end
+  end
+
+  test "XML distinguishes arrays from scalars and rejects stray array text" do
+    list = Zoi.array(Zoi.integer())
+
+    {:ok, signature} =
+      Signature.new(inputs: [q: Zoi.string()], outputs: [res: Zoi.union([list, Zoi.integer()])])
+
+    for {text, expected} <- [{"4", 4}, {"", []}, {"<item>4</item> <item>5</item>", [4, 5]}] do
+      assert {:ok, %{"res" => ^expected}} =
+               Adapter.XML.parse(signature, {:text, "<res>#{text}</res>"}, [])
+    end
+
+    {:ok, only_list} = Signature.new(inputs: [q: Zoi.string()], outputs: [res: list])
+
+    for text <- [
+          "4",
+          "junk",
+          "junk<item>1</item>",
+          "<item>1</item>junk",
+          "<item>1</item><bad>x</bad>",
+          "<item>"
+        ] do
+      assert {:error, %Error.Output.Parse{}} =
+               Adapter.XML.parse(only_list, {:text, "<res>#{text}</res>"}, [])
+    end
+  end
 end

@@ -54,9 +54,9 @@ defmodule Tune.Runtime do
   def execute(program, signature, parameters, inputs, options) do
     with {:ok, inputs} <- Signature.normalize_inputs(signature, inputs) do
       Execution.with_run(parameters, options, fn execution ->
-        case Program.invoke(program, inputs, execution) do
+        case Program.invoke(program, signature, inputs, execution) do
           {:ok, output, execution} ->
-            validate_output(signature, output, execution)
+            {:ok, Execution.prediction(execution, output)}
 
           {:error, cause, execution} ->
             {:error,
@@ -84,28 +84,6 @@ defmodule Tune.Runtime do
          max_steps: opts[:max_steps] || 32,
          timeout: opts[:timeout]
        ]}
-    end
-  end
-
-  defp validate_output(signature, output, execution) do
-    case Signature.validate_outputs(signature, output) do
-      {:ok, output} ->
-        {:ok, Execution.prediction(execution, output)}
-
-      {:error, errors} ->
-        cause =
-          Error.Output.Invalid.exception(
-            message: Signature.format_errors("invalid program output", errors),
-            errors: errors,
-            value: output
-          )
-
-        {:error,
-         Error.Execution.Failed.exception(
-           cause: cause,
-           result: Execution.prediction(execution, nil),
-           step: nil
-         )}
     end
   end
 

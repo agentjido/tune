@@ -185,4 +185,28 @@ defmodule Tune.Optimizers.KNNTest do
     [request] = Transport.requests(teacher)
     assert Transport.last_user_text(request) =~ "invoice payment failed twice"
   end
+
+  test "a nested KNN retains its bootstrap demos and the complete trace scope" do
+    target = echo_teacher()
+    opts = [model: config(target), teacher: config(echo_teacher()), max_model_calls: 2]
+    query = %{ticket: "card payment refund"}
+    program = knn()
+    {:ok, ensemble} = Tune.Ensemble.new([program])
+    {:ok, nested} = Tune.Ensemble.new([ensemble])
+
+    for {run, prefix} <- [{program, ""}, {ensemble, "m0."}, {nested, "m0.m0."}] do
+      assert {:ok, result} = Tune.Runtime.run(run, query, opts)
+      assert result.calls == %{teacher: 1, target: 1}
+
+      assert Enum.map(result.steps, & &1.name) == [
+               prefix <> "knn_bootstrap.root",
+               prefix <> "root"
+             ]
+    end
+
+    [direct, single, double] = Enum.map(Transport.requests(target), &Transport.prompt_text/1)
+    assert direct =~ "refund my card payment"
+    assert direct == single
+    assert direct == double
+  end
 end
