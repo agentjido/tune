@@ -31,8 +31,8 @@ defmodule Tune.Optimizers.Reflective do
 
   @type component :: %{
           name: String.t(),
-          get: (Tune.t() -> String.t()),
-          put: (Tune.t(), String.t() -> {:ok, Tune.t()} | {:error, term()}),
+          get: (map() -> String.t()),
+          put: (map(), String.t() -> {:ok, map()} | {:error, term()}),
           propose: (Context.t(), String.t(), String.t() -> {String.t() | nil, Context.t()})
         }
 
@@ -52,8 +52,8 @@ defmodule Tune.Optimizers.Reflective do
     )
   end
 
-  @spec run(map(), Tune.t(), [component()], Context.t()) ::
-          {:ok, Tune.t(), Context.t()} | {:error, term(), Context.t()}
+  @spec run(map(), map(), [component()], Context.t()) ::
+          {:ok, map(), Context.t()} | {:error, term(), Context.t()}
   def run(config, program, components, ctx) do
     case Checkpoint.prepare(config, program, ctx) do
       {:ok, config, start} ->
@@ -83,7 +83,7 @@ defmodule Tune.Optimizers.Reflective do
       log: []
     }
 
-    {state, ctx, 1}
+    {state, ctx, if(evaluation.complete?, do: 1, else: :stop)}
   end
 
   defp finish(state, ctx) do
@@ -110,6 +110,8 @@ defmodule Tune.Optimizers.Reflective do
   defp row_score(%{status: :ok, metadata: %{selected_score: score}}, _evaluation), do: score
 
   defp row_score(%{metadata: metadata}, _evaluation), do: Map.get(metadata, :selected_score)
+
+  defp loop(_config, _components, state, ctx, :stop), do: {state, ctx}
 
   defp loop(config, _components, state, ctx, iteration) when iteration > config.max_iterations,
     do: {state, ctx}

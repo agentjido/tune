@@ -11,7 +11,7 @@ defmodule Tune.AgentTrace.ATIF do
     with :ok <- AgentTrace.unambiguous(row),
          %{"schema_version" => "ATIF-v1.8", "session_id" => session, "steps" => [_ | _] = steps} <-
            trace,
-         true <- is_binary(session) and length(steps) <= @max_steps,
+         true <- is_binary(session) and is_list(steps) and length(steps) <= @max_steps,
          true <- :erlang.external_size(trace) <= 1_048_576,
          true <- Tune.Artifact.Generic.json_safe?(trace),
          %{} = metadata <- Case.field(row, :metadata),
@@ -20,7 +20,7 @@ defmodule Tune.AgentTrace.ATIF do
          false <- Map.has_key?(output, :tool_calls) or Map.has_key?(output, "tool_calls"),
          {:ok, calls} <- collect(steps, statuses),
          true <- Enum.all?(Map.keys(statuses), &Map.has_key?(calls.by_id, &1)) do
-      complete = calls.complete and finished?(trace)
+      complete = calls.current_agent and calls.complete and finished?(trace)
       output = Map.put(output, :tool_calls, Enum.reverse(calls.items))
       row = row |> Map.delete("output") |> Map.put(:output, output)
 
@@ -46,12 +46,12 @@ defmodule Tune.AgentTrace.ATIF do
   defp finished?(_), do: false
 
   defp collect(steps, statuses) do
-    initial = %{by_id: %{}, items: [], complete: true}
+    initial = %{by_id: %{}, items: [], complete: true, current_agent: false}
 
     steps
     |> Enum.with_index(1)
     |> Enum.reduce_while({:ok, initial}, fn
-      {%{"step_id" => n, "is_copied_context" => true}, n}, acc ->
+      {%{"step_id" => n, "is_copied_context" => true}, n}, {:ok, %{current_agent: false}} = acc ->
         {:cont, acc}
 
       {%{"step_id" => n} = step, n}, {:ok, acc} ->
@@ -66,7 +66,8 @@ defmodule Tune.AgentTrace.ATIF do
   end
 
   defp add_step(step, statuses, acc) do
-    with true <- Map.get(step, "is_copied_context", false) == false,
+    with true <- step["source"] in ["agent", "system", "user"],
+         true <- Map.get(step, "is_copied_context", false) == false,
          calls when is_list(calls) <- Map.get(step, "tool_calls", []),
          true <- length(calls) + map_size(acc.by_id) <= 128,
          true <- calls == [] or step["source"] == "agent",
@@ -78,7 +79,7 @@ defmodule Tune.AgentTrace.ATIF do
          {:ok, next} <- add_calls(calls, indexed, statuses, acc),
          true <- Enum.all?(Map.keys(indexed), &Map.has_key?(next.by_id, &1)),
          false <- Enum.any?(Map.keys(indexed), &Map.has_key?(acc.by_id, &1)) do
-      {:ok, next}
+      {:ok, %{next | current_agent: acc.current_agent or step["source"] == "agent"}}
     else
       _ -> invalid()
     end
@@ -92,9 +93,10 @@ defmodule Tune.AgentTrace.ATIF do
         item = %{name: name, call_id: id, seq: map_size(acc.by_id) + 1, status: status}
 
         next = %{
-          items: [item | acc.items],
-          by_id: Map.put(acc.by_id, id, true),
-          complete: acc.complete and status != "unknown"
+          acc
+          | items: [item | acc.items],
+            by_id: Map.put(acc.by_id, id, true),
+            complete: acc.complete and status != "unknown"
         }
 
         {:cont, {:ok, next}}

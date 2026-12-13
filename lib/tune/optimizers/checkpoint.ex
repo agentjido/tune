@@ -19,6 +19,7 @@ defmodule Tune.Optimizers.Checkpoint do
       contract = {
         Map.drop(config, [:resume, :on_checkpoint]),
         target,
+        ctx.optimizer,
         ctx.train,
         ctx.validation,
         ctx.host,

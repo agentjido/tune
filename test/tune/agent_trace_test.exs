@@ -95,6 +95,10 @@ defmodule Tune.AgentTraceTest do
       assert {:ok, %{passed: false}} = Tune.Suite.run([incomplete], rules)
     end
 
+    history_only = update_in(export(), ["steps"], &Enum.take(&1, 1))
+    assert {:ok, copied} = AgentTrace.from_atif(history_only, row)
+    refute copied.metadata.evidence_complete
+
     gap = put_in(export(), ["extra", "diagnostics"], [%{"unmatched_tool_result" => true}])
     assert {:ok, incomplete} = AgentTrace.from_atif(gap, row, %{"b" => "ok"})
     refute incomplete.metadata.evidence_complete
