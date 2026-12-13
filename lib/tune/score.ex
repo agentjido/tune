@@ -116,7 +116,8 @@ defmodule Tune.Score do
   @doc false
   @spec model_calls?(t()) :: boolean()
   def model_calls?(%__MODULE__{metric: metric}) do
-    is_struct(metric) and function_exported?(metric.__struct__, :model_calls?, 1) and
+    is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+      function_exported?(metric.__struct__, :model_calls?, 1) and
       metric.__struct__.model_calls?(metric)
   end
 
@@ -130,7 +131,8 @@ defmodule Tune.Score do
 
   defp invoke(metric, tune_case, output, argument) do
     cond do
-      is_struct(metric) and function_exported?(metric.__struct__, :score, 3) ->
+      is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+          function_exported?(metric.__struct__, :score, 3) ->
         metric.__struct__.score(metric, tune_case, output)
 
       is_function(metric, 2) ->
@@ -139,7 +141,7 @@ defmodule Tune.Score do
       is_function(metric, 1) ->
         metric.(output)
 
-      is_atom(metric) and function_exported?(metric, :score, 2) ->
+      is_atom(metric) and Code.ensure_loaded?(metric) and function_exported?(metric, :score, 2) ->
         metric.score(tune_case, argument)
 
       true ->
@@ -204,6 +206,7 @@ defmodule Tune.Score do
 
   defp supported?(metric) do
     is_function(metric) or is_atom(metric) or
-      (is_struct(metric) and function_exported?(metric.__struct__, :score, 3))
+      (is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+         function_exported?(metric.__struct__, :score, 3))
   end
 end
