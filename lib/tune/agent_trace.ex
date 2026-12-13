@@ -12,6 +12,7 @@ defmodule Tune.AgentTrace do
   @input %{task: @text, user_input: @text, context: Zoi.string() |> Zoi.optional()}
   @meta %{
     format_version: Zoi.literal(1),
+    group: @text |> Zoi.optional(),
     agent_id: @text,
     definition_version: @text,
     session_id: @text,
@@ -27,6 +28,7 @@ defmodule Tune.AgentTrace do
     max_tool_calls: Zoi.integer() |> Zoi.min(0) |> Zoi.optional()
   }
   @expected Map.merge(@policy, %{
+              checks: Zoi.map() |> Zoi.optional(),
               reference: @text |> Zoi.optional(),
               topics: @names |> Zoi.optional(),
               tool_calls: Zoi.array(Zoi.map()) |> Zoi.optional(),
@@ -52,7 +54,15 @@ defmodule Tune.AgentTrace do
 
   @doc "Returns an allowlisted replay row. Missing calls always mean incomplete evidence."
   def parse(row, opts \\ []) do
-    with :ok <- unambiguous(row),
+    with {:ok, opts} <-
+           Input.options(
+             Zoi.keyword([arguments: Zoi.boolean() |> Zoi.default(false)],
+               unrecognized_keys: :error
+             ),
+             opts,
+             :agent_trace
+           ),
+         :ok <- unambiguous(row),
          {:ok, fields} <-
            fields(row, %{
              id: @text,
@@ -71,7 +81,12 @@ defmodule Tune.AgentTrace do
              Case.field(fields.output, :tool_calls),
              Keyword.get(opts, :arguments, false)
            ) do
-      meta = %{meta | evidence_complete: meta.evidence_complete and is_list(calls)}
+      meta = %{
+        meta
+        | evidence_complete:
+            meta.evidence_complete and is_list(calls) and output.status != "unknown" and
+              Case.field(fields.output, :evidence_complete, true) == true
+      }
 
       bounded(%{
         fields
@@ -88,6 +103,8 @@ defmodule Tune.AgentTrace do
     with :ok <- unambiguous(output),
          :ok <- unambiguous(Map.take(metadata, [:evidence_complete, "evidence_complete"])),
          true <- Case.field(metadata, :evidence_complete, true) == true,
+         true <- Case.field(output, :evidence_complete, true) == true,
+         true <- Case.field(output, :status) != "unknown",
          {:ok, calls} when is_list(calls) <- parse_calls(Case.field(output, :tool_calls), true) do
       {:ok, calls}
     else

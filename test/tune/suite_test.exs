@@ -178,7 +178,14 @@ defmodule Tune.SuiteTest do
 
     [guess, verified] =
       for name <- ["guess", "verified"] do
-        {:ok, [raw]} = Suite.load(Path.expand("../fixtures/agents/#{name}.jsonl", __DIR__))
+        {:ok, [raw]} =
+          Suite.load(
+            Path.expand(
+              "../../examples/04_eval/04_07_agent_evidence/fixtures/#{name}.jsonl",
+              __DIR__
+            )
+          )
+
         {:ok, row} = Tune.AgentTrace.parse(raw)
         row
       end
@@ -195,5 +202,30 @@ defmodule Tune.SuiteTest do
     assert metrics["attempts"].interval_95 == nil
     assert {:ok, %{passed: false, regressions: [_, _]}} = Suite.compare(b, a)
     assert {:ok, %{passed: false, incomplete: 1}} = Suite.compare(b, c)
+  end
+
+  test "incomplete live evidence cannot pass and only scalar source references survive" do
+    rule = [tool: {%ToolSuccess{}, :maximize, 1}]
+
+    row = %{
+      @row
+      | expected: %{required_tools: ["lookup"]},
+        metadata: %{turn_id: "saved", execution_id: "source"},
+        output: %{tool_calls: [%{name: "lookup", status: "ok"}]}
+    }
+
+    {:ok, report} = Suite.run([row], rule)
+    assert [%{source_execution_id: "source", turn_id: "saved"}] = report.rows
+
+    for complete <- [true, false] do
+      runner = fn _, _ ->
+        {:ok, row.output, %{turn_id: %{raw: "marker"}, evidence_complete: complete}}
+      end
+
+      {:ok, live} = Suite.run([row], rule, run: runner)
+      assert live.passed == complete
+      assert [%{source_execution_id: nil, turn_id: nil}] = live.rows
+      refute JSON.encode!(live) =~ "marker"
+    end
   end
 end

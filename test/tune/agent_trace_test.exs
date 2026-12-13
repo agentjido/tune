@@ -207,7 +207,9 @@ defmodule Tune.AgentTraceTest do
           {"verified", 1.0, 1.0},
           {"retry", 1.0, 1.0}
         ] do
-      path = Path.expand("../fixtures/agents/#{name}.jsonl", __DIR__)
+      path =
+        Path.expand("../../examples/04_eval/04_07_agent_evidence/fixtures/#{name}.jsonl", __DIR__)
+
       {:ok, row} = path |> File.read!() |> JSON.decode!() |> AgentTrace.parse()
 
       {:ok, report} =
@@ -219,6 +221,22 @@ defmodule Tune.AgentTraceTest do
 
       assert [%{scores: %{answer: 1, tool: ^attempt, completed: ^success}}] = report.observations
       assert report.calls == %{}
+    end
+  end
+
+  test "unknown outcomes and denied attempts cannot become proof of success" do
+    assert {:error, _} = AgentTrace.parse(@row, arguments: "true")
+    assert {:error, _} = AgentTrace.parse(@row, allow: true)
+
+    for data <- [
+          put_in(@row.output.status, "unknown"),
+          put_in(@row, [:output, :evidence_complete], false)
+        ] do
+      {:ok, row} = AgentTrace.parse(data)
+      refute row.metadata.evidence_complete
+      {:ok, report} = Tune.Suite.run([row], tool: {%ToolSuccess{}, :maximize, 1})
+      refute report.passed
+      refute JSON.encode!(report) =~ @secret
     end
   end
 end

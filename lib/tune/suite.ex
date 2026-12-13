@@ -24,7 +24,8 @@ defmodule Tune.Suite do
            )
 
   defdelegate load(path), to: Cases
-  defdelegate compare(left, right), to: Report
+  @doc "Pair saved reports by case ID and trial number without executing either study."
+  def compare(left, right), do: Report.compare(left, right)
 
   @doc "Validate all cases and rules before starting the first trial."
   def run(rows, rules, opts \\ []) do
@@ -116,7 +117,14 @@ defmodule Tune.Suite do
       execution_id: Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
     }
 
-    study = build(row, opts[:run], id)
+    source = if is_nil(opts[:run]), do: reference_id(row.metadata, :execution_id)
+
+    metadata =
+      row.metadata
+      |> Map.drop(["trial", "execution_id"])
+      |> Map.merge(Map.take(id, [:trial, :execution_id]))
+
+    study = build(%{row | metadata: metadata}, opts[:run], id)
 
     study =
       Enum.reduce(rules, study, fn {s, _}, acc ->
@@ -136,6 +144,7 @@ defmodule Tune.Suite do
       group: Case.field(row.metadata, :group, "default"),
       reference: reference(row),
       turn_id: turn_id(opts[:run], row, observation),
+      source_execution_id: source,
       checks: checks,
       calls: evaluation.calls,
       status: Report.status(checks),
@@ -146,12 +155,32 @@ defmodule Tune.Suite do
   defp build(row, nil, _id), do: Tune.replay([row])
 
   defp build(row, runner, id) do
-    Tune.new(id, run: fn identity, input -> runner.(input, identity) end)
+    Tune.new(id, run: fn identity, input -> forward(runner.(input, identity)) end)
     |> Tune.data(test: [Map.delete(row, :output)])
   end
 
-  defp turn_id(nil, row, _), do: Case.field(row.metadata, :turn_id)
-  defp turn_id(_, _, observation), do: observation.metadata[:turn_id]
+  defp forward({:ok, output, metadata}) when is_map(output) and is_map(metadata) do
+    if Case.field(metadata, :evidence_complete, true) == true do
+      {:ok, output, metadata}
+    else
+      {:ok, Map.put(output, :evidence_complete, false), metadata}
+    end
+  end
+
+  defp forward(result), do: result
+
+  defp turn_id(nil, row, _), do: reference_id(row.metadata, :turn_id)
+  defp turn_id(_, _, observation), do: reference_id(observation.metadata, :turn_id)
+
+  defp reference_id(metadata, key) do
+    case Case.field(metadata, key) do
+      value when is_binary(value) and byte_size(value) <= 512 ->
+        if String.valid?(value), do: value
+
+      _ ->
+        nil
+    end
+  end
 
   defp verdict({metric, default}, row, observation) do
     name = metric.name
