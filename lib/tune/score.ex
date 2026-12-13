@@ -93,14 +93,24 @@ defmodule Tune.Score do
        Error.Execution.Callback.exception(
          message: "the score raised: #{Exception.message(error)}",
          value: error
-       ), %{}}
+       ), lost_evidence(score, tune_case)}
   catch
     kind, reason ->
       {:error,
        Error.Execution.Callback.exception(
          message: "the score exited: #{inspect({kind, reason})}",
          value: reason
-       ), %{}}
+       ), lost_evidence(score, tune_case)}
+  end
+
+  defp lost_evidence(score, tune_case) do
+    allowance = tune_case.metadata[:model_call_allowance]
+
+    if is_integer(allowance) and model_calls?(score) do
+      %{calls: %{judge: allowance}, calls_upper_bound?: true}
+    else
+      %{}
+    end
   end
 
   @doc false

@@ -91,7 +91,7 @@ defmodule Tune.Scores.Faithfulness do
   end
 
   defp checks(score, statements, contexts) do
-    rendered_contexts = Enum.map_join(contexts, "\n\n", &to_string/1)
+    rendered_contexts = Enum.join(contexts, "\n\n")
 
     Judge.collect(
       statements,
@@ -136,10 +136,11 @@ defmodule Tune.Scores.Faithfulness do
   defp response(_output), do: invalid("output must be text or contain a response")
 
   defp contexts(input) when is_map(input) do
-    case get(input, :retrieved_contexts) do
-      values when is_list(values) and values != [] -> {:ok, values}
-      _ -> invalid("case input must contain retrieved_contexts")
-    end
+    values = get(input, :retrieved_contexts)
+
+    if Judge.valid_contexts?(values),
+      do: {:ok, values},
+      else: invalid("retrieved_contexts must be a nonempty list of nonempty strings")
   end
 
   defp contexts(_input), do: invalid("case input must be a map")

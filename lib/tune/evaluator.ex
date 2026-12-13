@@ -141,7 +141,6 @@ defmodule Tune.Evaluator do
     {admitted, deferred} = admit(chunk, state.budget, limits[:row_calls])
     {observations, worker_stop} = run_chunk(admitted, supervisor, runner, scores, state, limits)
     state = account(state, observations)
-    observations = settle_row_limits(observations, worker_stop, state.budget)
     collected = Enum.reverse(observations, collected)
 
     reason =
@@ -167,14 +166,10 @@ defmodule Tune.Evaluator do
     end
   end
 
-  defp settle_row_limits(observations, nil, budget) when budget != 0 do
-    Enum.map(observations, fn
-      %{status: :interrupted} = observation -> %{observation | status: :error}
-      observation -> observation
-    end)
-  end
+  defp settle_row_limit(%{status: :interrupted} = row, cap, cap, nil) when is_integer(cap),
+    do: %{row | status: :error}
 
-  defp settle_row_limits(observations, _stop, _budget), do: observations
+  defp settle_row_limit(row, _allowance, _cap, _stop), do: row
 
   defp collect_dataset(%{dataset: nil} = state, _entries, _chunk), do: state
 
@@ -214,7 +209,10 @@ defmodule Tune.Evaluator do
     observations =
       Enum.map(tasks, fn {task, tune_case, allowance} ->
         outcome = Map.get(replies, task.ref) || Task.shutdown(task, :brutal_kill)
-        task_observation(outcome, tune_case, allowance, limits[:call_role] || :target, reason)
+
+        outcome
+        |> task_observation(tune_case, allowance, limits[:call_role] || :target, reason)
+        |> settle_row_limit(allowance, limits[:row_calls], reason)
       end)
 
     {observations, reason}
@@ -309,7 +307,7 @@ defmodule Tune.Evaluator do
       metadata: metadata |> Map.put(:case, tune_case) |> Map.put(:scores, %{})
     }
 
-    Enum.reduce(scores, observation, fn score, observation ->
+    Enum.reduce_while(scores, observation, fn score, observation ->
       left = remaining(allowance, total_calls(observation.calls))
       scored_case = put_allowance(tune_case, left)
 
@@ -319,6 +317,7 @@ defmodule Tune.Evaluator do
           |> put_score_evidence(score.name, evidence)
           |> put_in([Access.key(:scores), score.name], value.score)
           |> put_in([Access.key(:feedback), score.name], value.feedback)
+          |> continue_scoring(evidence)
 
         {:error, error, evidence} ->
           status = interruption_status(error, allowance)
@@ -329,8 +328,18 @@ defmodule Tune.Evaluator do
           |> Map.put(:status, status)
           |> Map.update!(:error, &(&1 || error))
           |> put_in([Access.key(:score_errors), score.name], error)
+          |> continue_scoring(evidence)
       end
     end)
+  end
+
+  defp continue_scoring(row, evidence) do
+    if evidence[:calls_upper_bound?] ||
+         Enum.any?(Map.get(evidence, :judge_calls, []), & &1[:calls_upper_bound?]) do
+      {:halt, put_in(row.metadata[:calls_upper_bound?], true)}
+    else
+      {:cont, row}
+    end
   end
 
   defp put_score_evidence(observation, name, evidence) do

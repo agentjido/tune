@@ -99,6 +99,13 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  def valid_contexts?([_ | _] = contexts) do
+    Enum.all?(contexts, &(is_binary(&1) and &1 != "" and String.valid?(&1)))
+  end
+
+  def valid_contexts?(_other), do: false
+
+  @doc false
   @spec evidence(list()) :: map()
   def evidence(calls), do: %{judge_calls: calls, calls: %{judge: length(calls)}}
 

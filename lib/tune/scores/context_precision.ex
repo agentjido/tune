@@ -89,10 +89,17 @@ defmodule Tune.Scores.ContextPrecision do
     reference = if is_map(expected), do: get(expected, :reference), else: expected
 
     cond do
-      not (is_binary(question) and question != "") -> invalid("user_input is required")
-      not (is_list(contexts) and contexts != []) -> invalid("retrieved_contexts are required")
-      not (is_binary(reference) and reference != "") -> invalid("reference is required")
-      true -> {:ok, question, contexts, reference}
+      not (is_binary(question) and question != "") ->
+        invalid("user_input is required")
+
+      not Judge.valid_contexts?(contexts) ->
+        invalid("retrieved_contexts must be a nonempty list of nonempty strings")
+
+      not (is_binary(reference) and reference != "") ->
+        invalid("reference is required")
+
+      true ->
+        {:ok, question, contexts, reference}
     end
   end
 
