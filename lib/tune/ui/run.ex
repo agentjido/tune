@@ -24,7 +24,7 @@ defmodule Tune.UI.Run do
           id: String.t(),
           study_id: String.t(),
           mode: :evaluate | :tune | :compare,
-          status: :queued | :running | :completed | :failed | :cancelled,
+          status: :queued | :running | :completed | :partial | :failed | :cancelled,
           result:
             Tune.Evaluation.t()
             | Tune.Result.t()
@@ -41,4 +41,14 @@ defmodule Tune.UI.Run do
           cancel_requested?: boolean(),
           progress: map()
         }
+  @doc false
+  def partial_reason(%__MODULE__{status: :partial, result: %{stop_reason: reason}}), do: reason
+
+  def partial_reason(%__MODULE__{status: :partial, result: %Tune.Comparison{} = report}) do
+    Enum.find_value([report.baseline, report.challenger], fn side ->
+      if not side.complete?, do: side.stop_reason
+    end)
+  end
+
+  def partial_reason(_run), do: nil
 end

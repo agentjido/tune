@@ -64,6 +64,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         <div :if={@run.error} class="alert alert-error mb-6">{error_message(@run.error)}</div>
         <div :if={@comparison_error} class="alert alert-error mb-6">{error_message(@comparison_error)}</div>
         <.compare_form :if={@comparison} comparison={@comparison} />
+        <p :if={@source_stop} class="alert alert-warning">Partial search · {@source_stop}. This comparison uses the best available result.</p>
         <.comparison_report :if={@run.mode == :compare && @run.result} report={@run.result} />
         <section :if={@view} class="card mb-6 border border-base-300 bg-base-100 shadow-sm">
           <div class="card-body gap-6">
@@ -299,11 +300,15 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         view: result_view(run.result),
         duration: duration(run),
         comparison: report_comparison(run),
+        source_stop:
+          run.source_run_id &&
+            Tune.UI.Run.partial_reason(Tune.UI.Store.get_run(run.source_run_id)),
         comparison_error: nil
       )
     end
 
-    defp report_comparison(%{mode: :tune, status: :completed, result: %Tune.Result{}} = run) do
+    defp report_comparison(%{mode: :tune, status: status, result: %Tune.Result{}} = run)
+         when status in [:completed, :partial] do
       comparison_setup(run, Tune.UI.Store.get_study(run.study_id))
     end
 

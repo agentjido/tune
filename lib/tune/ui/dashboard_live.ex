@@ -72,6 +72,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                       Score {format_score(run_score(run.result))}
                     </div>
                     <span class={["badge badge-sm", run_badge_class(run.status)]}>{run.status}</span>
+                    <div :if={run.status == :partial} class="text-sm">{Tune.UI.Run.partial_reason(run)}</div>
                   </div>
                 </a>
               </div>
@@ -89,6 +90,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     defp format_score(value), do: value
 
     defp run_badge_class(:completed), do: "badge-success"
+    defp run_badge_class(:partial), do: "badge-warning"
     defp run_badge_class(:failed), do: "badge-error"
     defp run_badge_class(:running), do: "badge-info"
     defp run_badge_class(_status), do: "badge-ghost"

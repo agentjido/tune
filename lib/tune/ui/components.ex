@@ -166,6 +166,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     def comparison_setup(source, study) do
       %{
         source_id: source.id,
+        partial_reason: Tune.UI.Run.partial_reason(source),
         setup: run_setup(%{source.study_snapshot | data: study.data}, :compare),
         splits: Tune.UI.Runner.available_splits(study),
         counts: Map.new(study.data, fn {split, rows} -> {split, length(rows)} end)
@@ -180,6 +181,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         <div class="card-body">
           <h2 class="card-title">Compare with baseline</h2>
           <p class="text-sm">Search run <a class="link" href={"/runs/#{@comparison.source_id}"}>{@comparison.source_id}</a></p>
+          <p :if={@comparison.partial_reason} class="alert alert-warning">Partial search · {@comparison.partial_reason}. Compare the best available result.</p>
           <.setup_details setup={@comparison.setup} />
           <p :if={:test not in @comparison.splits}>No test rows. Add test data or choose another available split.</p>
           <form phx-submit="compare" class="flex flex-wrap items-end gap-3">
