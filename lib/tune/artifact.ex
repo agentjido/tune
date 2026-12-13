@@ -25,7 +25,8 @@ defmodule Tune.Artifact do
           provenance: map()
         }
 
-  @version 1
+  @program_version 2
+  @generic_version 1
   @keys ["version", "target_fingerprint", "parameters", "provenance"]
   @max_bytes 5_000_000
   @max_entries 1_000
@@ -58,7 +59,7 @@ defmodule Tune.Artifact do
   def from_result(%Result{metadata: %{strategy: :genetic, genome?: true}} = result) do
     with {:ok, parameters} <- Generic.project(result.parameters) do
       new(%{
-        version: @version,
+        version: @generic_version,
         target_fingerprint: Generic.genome_fingerprint(result.value),
         parameters: parameters,
         provenance: provenance(result, "genome")
@@ -70,7 +71,7 @@ defmodule Tune.Artifact do
       when strategy in [:genetic, :grid] do
     with {:ok, parameters} <- Generic.project(result.parameters) do
       new(%{
-        version: @version,
+        version: @generic_version,
         target_fingerprint: Generic.target_fingerprint(parameters),
         parameters: parameters,
         provenance: provenance(result, "generic")
@@ -82,7 +83,7 @@ defmodule Tune.Artifact do
     with {:ok, parameters} <- Program.project(result.value),
          {:ok, fingerprint} <- Program.target_fingerprint(result.value) do
       new(%{
-        version: @version,
+        version: @program_version,
         target_fingerprint: fingerprint,
         parameters: parameters,
         provenance: provenance(result, "program")
@@ -137,14 +138,12 @@ defmodule Tune.Artifact do
   end
 
   defp apply_program(artifact, fresh_target) do
-    with {:ok, fingerprint} <- Program.target_fingerprint(fresh_target),
-         true <- fingerprint == artifact.target_fingerprint,
-         {:ok, updated} <- Program.apply_validated(fresh_target, artifact.parameters) do
-      {:ok, updated}
-    else
-      false -> invalid("artifact was learned for a different program contract")
-      error -> error
-    end
+    Program.apply_validated(
+      fresh_target,
+      artifact.parameters,
+      artifact.target_fingerprint,
+      artifact.version
+    )
   end
 
   defp validate_artifact(value) do
@@ -170,7 +169,12 @@ defmodule Tune.Artifact do
 
   defp validate_parameters(_artifact), do: invalid("artifact provenance needs a known kind")
 
-  defp validate_version(%__MODULE__{version: @version}), do: :ok
+  defp validate_version(%__MODULE__{version: @generic_version}), do: :ok
+
+  defp validate_version(%__MODULE__{
+         version: @program_version,
+         provenance: %{"kind" => "program"}
+       }), do: :ok
 
   defp validate_version(%__MODULE__{version: version}),
     do: invalid("unsupported version #{inspect(version)}")

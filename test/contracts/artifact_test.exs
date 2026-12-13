@@ -217,7 +217,7 @@ defmodule Tune.Contracts.ArtifactTest do
       artifact = wire(artifact)
 
       cases = [
-        Map.put(artifact, "version", 2),
+        Map.put(artifact, "version", 3),
         Map.put(artifact, "format", "other"),
         Map.put(artifact, "module", "Elixir.System"),
         put_in(artifact["parameters"]["lessons"]["kind"], "function"),

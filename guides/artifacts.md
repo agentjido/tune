@@ -87,7 +87,7 @@ IO.inspect(artifact.provenance["models"])
 ```
 
 ```text
-1
+2
 ["demos", "fingerprint", "instructions", "kind"]
 [
   %{
@@ -109,7 +109,8 @@ IO.inspect(artifact.provenance["models"])
 }
 ```
 
-- `version` is the artifact format version. This release reads and writes `1`.
+- `version` is the artifact format version. Tune writes `2` for typed programs and
+  `1` for generic targets and genomes.
 - `target_fingerprint` is a SHA-256 hash of the parameter contract: each
   parameter's name, kind, and field schemas.
 - `parameters` holds the learned values by parameter name. A lone predictor
@@ -122,6 +123,21 @@ IO.inspect(artifact.provenance["models"])
 
 Provenance describes models only by name, adapter, and adapter options.
 Request options, API keys, functions, and response structs never enter it.
+
+## Load an older artifact
+
+Tune can read version 1 programs when the old fingerprint identifies the
+field types. Version 1 lost record key and value types. It also used one
+type for both floats and numbers. Some object schemas lost their rules for
+unknown keys. Tune rejects these ambiguous contracts, including nested ones.
+
+Keep the original file and the matching application revision. Use the
+trusted original Tune result to create a new artifact with `Tune.dump/1`
+and `Tune.Artifact.encode/1`. If only the file remains, verify the original
+schema and revision independently before you use the old reader in the
+original application. Recover the learned values there. Apply them to the
+verified original program and export it with the new writer. Test the new
+file on a fresh target before deployment. Do not edit the version or hashes.
 
 ## Load into a fresh target
 
