@@ -7,6 +7,7 @@ defmodule Tune.Pipeline.Verification do
   alias Tune.Program
   alias Tune.RunLimits
   alias Tune.Score.Selector
+  alias Tune.Search.Study
 
   def run(%{runner: :replay}), do: invalid("saved rows support evaluation only")
 
@@ -62,20 +63,29 @@ defmodule Tune.Pipeline.Verification do
   end
 
   defp remaining(tune, limits, stages) do
-    used = stages |> calls() |> Map.values() |> Enum.sum()
+    counts = calls(stages)
 
     remaining =
       if limits.expires_at,
         do: Map.put(tune.limits, :deadline, RunLimits.remaining(limits.expires_at)),
         else: tune.limits
 
-    remaining =
-      if limits[:model_calls],
-        do: Map.put(remaining, :model_calls, max(0, limits.model_calls - used)),
-        else: remaining
+    remaining = remaining_calls(tune, remaining, counts)
 
     %{tune | limits: remaining}
   end
+
+  defp remaining_calls(tune, %{model_calls: limit} = limits, counts) do
+    left = max(0, limit - Enum.sum(Map.values(counts)))
+
+    if is_function(tune.runner, 2) and Study.callback_mode(left, counts, tune.scores) == :callback do
+      Map.delete(limits, :model_calls)
+    else
+      Map.put(limits, :model_calls, left)
+    end
+  end
+
+  defp remaining_calls(_tune, limits, _counts), do: limits
 
   defp calls(stages) do
     Enum.reduce(stages, %{}, fn stage, acc ->

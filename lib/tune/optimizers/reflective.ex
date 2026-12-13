@@ -91,7 +91,9 @@ defmodule Tune.Optimizers.Reflective do
       ctx
       |> Context.note(:iterations, Enum.reverse(state.log))
       |> Context.note(:pool, Enum.map(state.pool, &Map.take(&1, [:id, :parents, :mean, :texts])))
-      |> then(&if(Context.exhausted?(&1), do: Context.stop(&1, :budget_exhausted), else: &1))
+      |> then(
+        &if(Context.evaluation_exhausted?(&1), do: Context.stop(&1, :budget_exhausted), else: &1)
+      )
 
     Context.best(ctx)
   end
@@ -118,7 +120,7 @@ defmodule Tune.Optimizers.Reflective do
 
   defp loop(config, components, state, ctx, iteration) do
     if Context.exhausted?(ctx) do
-      {state, ctx}
+      {state, Context.stop(ctx, :budget_exhausted)}
     else
       {state, ctx} =
         if config.use_merge and rem(iteration, config.merge_every) == 0 do
@@ -154,14 +156,14 @@ defmodule Tune.Optimizers.Reflective do
     with text when is_binary(text) <- text,
          false <- text == component.get.(parent.program),
          {:ok, child} <- component.put.(parent.program, text),
-         false <- Context.exhausted?(ctx) do
+         false <- Context.evaluation_exhausted?(ctx) do
       {mini, ctx} = Context.evaluate(ctx, child, batch)
 
       child_total =
         if mini.eligible?, do: Enum.sum(Enum.map(mini.observations, & &1.metadata.selected_score))
 
       if mini.eligible? and (is_nil(parent_total) or child_total > parent_total) and
-           not Context.exhausted?(ctx) do
+           not Context.evaluation_exhausted?(ctx) do
         {evaluation, ctx} = Context.evaluate_validation(ctx, child)
 
         {state, ctx} =
@@ -194,6 +196,11 @@ defmodule Tune.Optimizers.Reflective do
       end
     else
       _ ->
+        ctx =
+          if is_nil(text) and Context.exhausted?(ctx),
+            do: Context.stop(ctx, :budget_exhausted),
+            else: ctx
+
         {log(state, iteration, :reflect, parent.id, component.name, false, nil, parent_total),
          ctx}
     end

@@ -56,13 +56,20 @@ defmodule Tune.Search.Study do
   @spec exhausted?(t()) :: boolean()
   def exhausted?(%__MODULE__{} = study), do: limit_reason(study) != nil
 
-  @spec limit_reason(t()) :: atom() | nil
-  def limit_reason(%__MODULE__{} = study) do
+  @doc false
+  def callback_mode(0, %{proposal: n}, scores) when n > 0 do
+    if Enum.any?(scores, &Tune.Score.model_calls?/1), do: :managed, else: :callback
+  end
+
+  def callback_mode(_remaining, _calls, _scores), do: :managed
+
+  @spec limit_reason(t(), :managed | :callback) :: atom() | nil
+  def limit_reason(%__MODULE__{} = study, mode \\ :managed) do
     cond do
       reason = RunLimits.stop_reason(study.expires_at, study.limits[:cancel]) ->
         reason
 
-      study.budget == 0 ->
+      study.budget == 0 and mode == :managed ->
         :model_call_limit
 
       evaluation_limit?(study) ->
@@ -196,7 +203,7 @@ defmodule Tune.Search.Study do
   @spec stop(t(), atom()) :: t()
   def stop(%__MODULE__{stop_reason: nil} = study, :budget_exhausted) do
     reason =
-      case limit_reason(study) do
+      case limit_reason(study, :callback) do
         other when other in [:deadline, :cancelled, :evaluation_limit] -> other
         _ -> :budget_exhausted
       end

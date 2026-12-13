@@ -47,6 +47,14 @@ defmodule Tune.Search.Program.Context do
   @spec exhausted?(t()) :: boolean()
   def exhausted?(%__MODULE__{study: study}), do: Study.exhausted?(study)
 
+  @spec evaluation_exhausted?(t()) :: boolean()
+  def evaluation_exhausted?(ctx), do: Study.limit_reason(ctx.study, evaluation_mode(ctx)) != nil
+
+  defp evaluation_mode(%{host: nil}), do: :managed
+
+  defp evaluation_mode(ctx),
+    do: Study.callback_mode(ctx.study.budget, ctx.study.calls, ctx.scores)
+
   @spec budget(t()) :: non_neg_integer() | nil
   def budget(%__MODULE__{study: study}), do: Study.remaining_model_calls(study)
 
@@ -103,7 +111,9 @@ defmodule Tune.Search.Program.Context do
 
   @spec evaluate(t(), Program.t(), [Case.t()]) :: {Evaluation.t(), t()}
   def evaluate(%__MODULE__{} = ctx, program, cases) do
+    mode = evaluation_mode(ctx)
     limits = Study.evaluation_limits(ctx.study)
+    limits = if mode == :callback, do: Map.delete(limits, :model_calls), else: limits
 
     runner =
       case ctx.host do
@@ -111,7 +121,7 @@ defmodule Tune.Search.Program.Context do
         {run, _} -> &Tune.Search.Generic.invoke(run, program, &1)
       end
 
-    case Study.limit_reason(ctx.study) do
+    case Study.limit_reason(ctx.study, mode) do
       nil ->
         evaluation = Tune.Evaluator.evaluate(cases, runner, ctx.scores, ctx.selector, limits)
         {evaluation, %{ctx | study: Study.account_evaluation(ctx.study, evaluation)}}

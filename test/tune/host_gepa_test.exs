@@ -3,8 +3,8 @@ defmodule Tune.HostGEPATest do
 
   alias Tune.Examples.Support.Transport
 
-  defp study do
-    stub = Transport.respond_with(fn _ -> Transport.chat(new_instruction: "Check the ticket") end)
+  defp study(reply \\ Transport.chat(new_instruction: "Check the ticket")) do
+    stub = Transport.respond_with(fn _ -> reply end)
 
     proposal = [
       model: Transport.model(),
@@ -60,6 +60,85 @@ defmodule Tune.HostGEPATest do
 
     assert {:ok, comparison} = Tune.compare(tune, decoded, split: :test)
     assert comparison.metrics.success.delta == 1
+  end
+
+  test "the last proposal can finish a callback-only iteration and verification" do
+    {tune, stub} = study()
+
+    for limit <- [1, 2] do
+      assert {:ok, report} = tune |> Tune.limit(model_calls: limit) |> Tune.verify()
+      assert report.selected == :candidate
+      assert report.value.rule == "Check the ticket"
+      assert report.calls == %{proposal: 1}
+      assert report.search.stop_reason == :completed
+      assert report.test.selected_score == 1
+      assert [_] = Transport.requests(stub)
+    end
+  end
+
+  test "a spent budget cannot start another iteration or hide a stop" do
+    {tune, stub} = study()
+    {:gepa, opts} = tune.strategy
+
+    long =
+      tune
+      |> Tune.search(:gepa, Keyword.put(opts, :max_iterations, 2))
+      |> Tune.limit(model_calls: 1)
+
+    assert {:ok, result} = Tune.tune(long)
+    assert result.value.rule == "Check the ticket"
+    assert result.stop_reason == :budget_exhausted
+    refute result.complete?
+    assert [_] = Transport.requests(stub)
+    assert {:error, _} = Tune.verify(long)
+    assert [_] = Transport.requests(stub)
+
+    assert {:ok, limited} = tune |> Tune.limit(model_calls: 1, evaluations: 3) |> Tune.tune()
+    assert limited.stop_reason == :evaluation_limit
+    assert [_] = Transport.requests(stub)
+    assert {:error, _} = tune |> Tune.limit(model_calls: 0) |> Tune.verify()
+    assert [] == Transport.requests(stub)
+  end
+
+  defmodule CountingJudge do
+    @behaviour Tune.Score
+    defstruct [:owner]
+
+    @impl true
+    def model_calls?(_), do: true
+
+    @impl true
+    def score(%{owner: owner}, row, _) do
+      send(owner, {:judged, row.input})
+      %{score: 1, calls: %{judge: 1}}
+    end
+  end
+
+  test "a judge still needs a call after the last proposal" do
+    {tune, stub} = study()
+
+    guarded =
+      tune |> Tune.score(:judge, %CountingJudge{owner: self()}) |> Tune.limit(model_calls: 3)
+
+    assert {:ok, result} = Tune.tune(guarded)
+    refute result.complete?
+    assert result.calls == %{judge: 2, proposal: 1}
+    assert_received {:judged, "private case 2"}
+    assert_received {:judged, "private case 1"}
+    refute_received {:judged, _}
+    assert [_] = Transport.requests(stub)
+  end
+
+  test "a non-improving proposal finishes but an unavailable proposal cannot win" do
+    {tune, stub} = study(Transport.chat(new_instruction: "Another guess"))
+    assert {:ok, %{selected: :baseline}} = tune |> Tune.limit(model_calls: 1) |> Tune.verify()
+    assert [_] = Transport.requests(stub)
+
+    {tune, stub} = study({:http_error, 400, "bad proposal"})
+    assert {:ok, result} = tune |> Tune.limit(model_calls: 1) |> Tune.tune()
+    assert result.calls == %{proposal: 1}
+    refute result.complete?
+    assert [_] = Transport.requests(stub)
   end
 
   test "pause and resume preserve the frontier, budget, history and next training batch" do
