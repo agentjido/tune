@@ -1,0 +1,85 @@
+{
+  "mode": "replay",
+  "signature": "72ab806179596289fc832bfd3f4f2fb17fb455129211f61326936aa28ee2f1fa",
+  "rows": [
+    {
+      "calls": {},
+      "id": "T-1",
+      "status": "pass",
+      "group": "default",
+      "reference": "368620f62432cd7e02896afab70d574ffe0fab2a089bd101f18421e3e19f25af",
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "total": 0
+      },
+      "trial": 1,
+      "execution_id": "IqClt5k9qv7MfzGPtWNOJQ",
+      "checks": [
+        {
+          "reason": "met",
+          "status": "pass",
+          "threshold": 1,
+          "direction": "maximize",
+          "score": 1,
+          "metric": "answer"
+        },
+        {
+          "reason": "met",
+          "status": "pass",
+          "threshold": 1,
+          "direction": "maximize",
+          "score": 1.0,
+          "metric": "attempts"
+        },
+        {
+          "reason": "met",
+          "status": "pass",
+          "threshold": 1,
+          "direction": "maximize",
+          "score": 1.0,
+          "metric": "completed"
+        }
+      ],
+      "source_execution_id": "01a270ab-ceca-79bd-9485-04a375ebe607",
+      "turn_id": "01a270ab-ceca-79bd-9485-04a375ebe607"
+    }
+  ],
+  "format_version": 1,
+  "groups": {
+    "default": {
+      "calls": {},
+      "incomplete": 0,
+      "errors": 0,
+      "passes": 1,
+      "trials": 1,
+      "coverage": 1.0,
+      "failures": 0
+    }
+  },
+  "passed": true,
+  "cases": [
+    {
+      "calls": {},
+      "id": "T-1",
+      "incomplete": 0,
+      "group": "default",
+      "errors": 0,
+      "passes": 1,
+      "passed": true,
+      "trials": 1,
+      "coverage": 1.0,
+      "failures": 0
+    }
+  ],
+  "budget": 0,
+  "totals": {
+    "calls": {},
+    "incomplete": 0,
+    "errors": 0,
+    "passes": 1,
+    "trials": 1,
+    "coverage": 1.0,
+    "failures": 0
+  }
+}

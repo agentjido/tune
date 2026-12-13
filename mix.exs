@@ -93,6 +93,7 @@ defmodule Tune.MixProject do
        ]},
       {"Agentic Eval Suites",
        [
+         {"Agent Evaluation and ExUnit", "guides/agent_evaluation.md"},
          {"Build an Eval Suite", "guides/examples/build-an-eval-suite.livemd"},
          {"Score Tool Calls", "guides/examples/score-tool-calls.livemd"},
          {"Score Transcripts", "guides/examples/score-transcripts.livemd"},
