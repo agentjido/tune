@@ -21,7 +21,10 @@ defmodule Tune.Predictor do
   @type t :: %__MODULE__{signature: Signature.t(), demos: [Demo.t()]}
 
   @doc """
-  Builds a predictor.
+  Builds a predictor. Pass `:inputs`, `:outputs` and optional `:instructions`
+  directly or supply a separate signature.
+
+      Tune.Predictor.new(inputs: [text: Zoi.string()], outputs: [label: Zoi.string()])
 
   Options:
 
@@ -30,6 +33,9 @@ defmodule Tune.Predictor do
   """
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) when is_list(opts) do
+    {fields, rest} = Keyword.split(opts, [:inputs, :outputs, :instructions])
+    opts = if fields == [], do: opts, else: [{:signature, fields} | rest]
+
     with :ok <- check_keys(opts),
          {:ok, signature} <- signature(Keyword.get(opts, :signature)),
          {:ok, demos} <- Demo.new_list(signature, Keyword.get(opts, :demos, [])) do

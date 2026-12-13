@@ -3,6 +3,20 @@ defmodule Tune.Examples.AgentEvidenceTest do
   @moduletag :example
   alias Tune.Examples.AgentEvidence
 
+  test "the offline benchmark reports all host executions, proposals and paired test scores" do
+    assert [grid, gepa] = AgentEvidence.benchmark()
+    assert %{strategy: :grid, target_runs: 14, proposals: 0} = grid
+    assert %{strategy: :gepa, target_runs: 18, proposals: 1} = gepa
+
+    for row <- [grid, gepa] do
+      assert row.candidates == 2
+      assert row.paired == 2
+      assert row.test_score == 1
+      assert row.answer_delta == 0
+      assert row.completion_delta == 1
+    end
+  end
+
   test "replay scores both revisions without a target" do
     {:ok, report} = AgentEvidence.replay()
     assert report.guess.totals.calls == %{}

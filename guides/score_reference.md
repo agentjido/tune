@@ -69,3 +69,18 @@ except where the table specifies a numeric result.
   absence of personal data or absence of toxicity, respectively.
   Review the judge and its calibration before using a model verdict for CI.
   The scripted tests establish response handling and arithmetic only.
+
+## Offline answer and label checks
+
+- `%Tune.Scores.Answer{}` compares ordered tokens. Use `metric: :f1` for
+  twice the shared token count divided by the total token count. Repeated
+  words match at most once per occurrence. Text uses NFC, lower case and
+  boundaries between letters, marks or numbers and all other characters.
+  Articles remain. Missing or tokenless text is invalid. Supply plain text
+  or `expected.reference` and `output.response`.
+- `%Tune.Scores.Classification{}` compares exact nonblank labels. Use strings
+  or maps with a `label` field. `Tune.Scores.Classification.report/1` takes
+  a list of expected and predicted string pairs. It returns accuracy,
+  per-label support, precision, recall and F1, and the mean F1 across all
+  observed labels. A class with no predictions or no references receives
+  zero F1. Labels that occur only in predictions count in the mean.

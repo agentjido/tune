@@ -269,3 +269,13 @@ test rows: [improved: 1, tied: 2]
 - Model calls use the application's ReqLLM configuration.
 - Automated tests drive the pages in-process. They do not start a listener or
   test browser behavior.
+
+## Inspect earlier candidates
+
+Open **Candidate history** on a search run to see the last 50 candidates
+and their validation scores. The total count includes earlier candidates.
+The **Artifacts** page compares each saved result with the previous one
+in that study. It lists changed parameter names and links to the earlier
+run. An incompatible target contract stops the comparison. Use
+`Tune.Artifact.diff/2` for the same check in application code. This compares
+learned values only. Compare scores separately on the same data and metrics.

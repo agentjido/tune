@@ -64,6 +64,7 @@ defmodule Tune.MixProject do
          {"Programs", "guides/programs.md"},
          {"Typed Predictors", "guides/api/typed-predictors.livemd"},
          {"Search API", "guides/optimizers.md"},
+         {"Verify a Search", "guides/api/verify-a-search.livemd"},
          {"Artifacts", "guides/artifacts.md"}
        ]},
       {"Elixir Tuning",

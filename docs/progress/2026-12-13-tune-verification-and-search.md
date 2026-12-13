@@ -40,3 +40,15 @@ refusal, retry, missing outcomes, duplicate and unmatched results, session
 mismatch and secret removal. A returned result requires independent host
 verification. On a four-row classification fixture accuracy was 1/2 and
 macro F1 was 2/9. The repeated-token case scored 2/3.
+
+## V5
+
+The [offline benchmark](../../examples/04_eval/04_07_agent_evidence/README.md)
+reported 14 host executions with grid and 18 with GEPA. Each evaluated two
+candidates. GEPA made one scripted proposal request. Both strategies produced
+a test score of 1, an answer change of 0 and a tool completion change of +1
+over two matched tickets. The four focused example tests passed.
+The [notebook](../../guides/api/verify-a-search.livemd) cells ran against
+the local test build. The example chose threshold 60 and rejected a reused
+input. LiveView render tests checked history and artifact changes. The full
+suite passed on Elixir 1.18.4 and 1.20.4. Unit coverage on 1.20.5 was 91.83%.

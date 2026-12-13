@@ -37,6 +37,19 @@ defmodule Tune.PredictorTest do
   end
 
   describe "one classifier through every format" do
+    test "flat typed fields build the same predictor and reject mixed declarations" do
+      fields = [
+        instructions: "Label the text",
+        inputs: [text: Zoi.string()],
+        outputs: [kind: Zoi.enum(["yes", "no"])]
+      ]
+
+      assert {:ok, flat} = Tune.Predictor.new(fields)
+      assert {:ok, ^flat} = Tune.Predictor.new(signature: fields)
+      assert {:error, _} = Tune.Predictor.new([signature: fields] ++ fields)
+      assert {:error, _} = Tune.Predictor.new(inputs: [text: Zoi.string()])
+    end
+
     test "Chat, JSON text, and JSON structured replies produce the same typed map", ctx do
       runs = [
         {Adapter.Chat, [],

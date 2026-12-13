@@ -97,6 +97,31 @@ defmodule Tune.Artifact do
     end
   end
 
+  @doc """
+  Returns the sorted names of changed learned parameters for the same target
+  contract. Does not return values, demonstrations or runtime information.
+  """
+  @spec diff(t(), t()) :: {:ok, [String.t()]} | {:error, Exception.t()}
+  def diff(%__MODULE__{} = left, %__MODULE__{} = right) do
+    with :ok <- validate(left),
+         :ok <- validate(right),
+         :ok <- check(same_contract?(left, right), "different artifact contracts") do
+      changed =
+        left.parameters
+        |> Map.keys()
+        |> Enum.reject(&(left.parameters[&1] === right.parameters[&1]))
+        |> Enum.sort()
+
+      {:ok, changed}
+    end
+  end
+
+  defp same_contract?(a, b) do
+    a.version == b.version and a.target_fingerprint == b.target_fingerprint and
+      a.provenance["kind"] == b.provenance["kind"] and
+      Enum.sort(Map.keys(a.parameters)) == Enum.sort(Map.keys(b.parameters))
+  end
+
   @doc "Validates an artifact."
   @spec validate(t()) :: :ok | {:error, Exception.t()}
   def validate(%__MODULE__{} = artifact) do

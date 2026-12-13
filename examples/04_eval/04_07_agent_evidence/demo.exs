@@ -1,5 +1,7 @@
 alias Tune.Examples.AgentEvidence
 
+IO.puts(JSON.encode!(AgentEvidence.benchmark()))
+
 {:ok, replay} = AgentEvidence.replay()
 true = replay.forward.passed
 false = replay.reverse.passed
