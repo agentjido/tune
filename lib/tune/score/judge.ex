@@ -180,4 +180,28 @@ defmodule Tune.Score.Judge do
         invalid("missing #{key}")
     end
   end
+
+  @doc false
+  def configure_contexts(opts) when is_list(opts) do
+    with true <- Keyword.keyword?(opts),
+         {source, rest} <- Keyword.pop(opts, :contexts, :input),
+         true <- source in [:input, :output],
+         {:ok, fields} <- configure(rest) do
+      {:ok, Map.put(fields, :contexts, source)}
+    else
+      false -> invalid("contexts must be :input or :output")
+      error -> error
+    end
+  end
+
+  def configure_contexts(_), do: invalid("expected judge options")
+
+  @doc false
+  def contexts(source, row, output) do
+    values = field(if(source == :input, do: row.input, else: output), :retrieved_contexts)
+
+    if valid_contexts?(values),
+      do: {:ok, values},
+      else: invalid("retrieved_contexts must be a nonempty list of nonempty strings")
+  end
 end

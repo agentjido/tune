@@ -6,7 +6,7 @@ defmodule Tune.Scores.Faithfulness do
   alias Tune.Score.Judge
 
   @enforce_keys [:judge]
-  defstruct [:judge, timeout: 30_000, concurrency: 3]
+  defstruct [:judge, contexts: :input, timeout: 30_000, concurrency: 3]
 
   @statement_schema Zoi.object(%{
                       "statements" =>
@@ -24,13 +24,14 @@ defmodule Tune.Scores.Faithfulness do
 
   @type t :: %__MODULE__{
           judge: struct(),
+          contexts: :input | :output,
           timeout: pos_integer(),
           concurrency: pos_integer()
         }
 
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
-    with {:ok, fields} <- Judge.configure(opts) do
+    with {:ok, fields} <- Judge.configure_contexts(opts) do
       {:ok, struct!(__MODULE__, fields)}
     end
   end
@@ -38,7 +39,7 @@ defmodule Tune.Scores.Faithfulness do
   @impl true
   def score(%__MODULE__{} = score, %Case{} = tune_case, output) do
     with {:ok, response} <- response(output),
-         {:ok, contexts} <- contexts(tune_case.input),
+         {:ok, contexts} <- Judge.contexts(score.contexts, tune_case, output),
          :ok <- require_calls(tune_case, 1),
          {:ok, statements, extraction_call} <- statements(score, response) do
       score_statements(score, tune_case, statements, contexts, extraction_call)
@@ -134,16 +135,6 @@ defmodule Tune.Scores.Faithfulness do
   end
 
   defp response(_output), do: invalid("output must be text or contain a response")
-
-  defp contexts(input) when is_map(input) do
-    values = get(input, :retrieved_contexts)
-
-    if Judge.valid_contexts?(values),
-      do: {:ok, values},
-      else: invalid("retrieved_contexts must be a nonempty list of nonempty strings")
-  end
-
-  defp contexts(_input), do: invalid("case input must be a map")
 
   defp require_calls(tune_case, required) do
     case allowance(tune_case) do

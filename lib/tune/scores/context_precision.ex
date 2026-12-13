@@ -6,7 +6,7 @@ defmodule Tune.Scores.ContextPrecision do
   alias Tune.Score.Judge
 
   @enforce_keys [:judge]
-  defstruct [:judge, timeout: 30_000, concurrency: 3]
+  defstruct [:judge, contexts: :input, timeout: 30_000, concurrency: 3]
 
   @schema Zoi.object(%{
             "relevant" => Zoi.boolean(),
@@ -15,20 +15,22 @@ defmodule Tune.Scores.ContextPrecision do
 
   @type t :: %__MODULE__{
           judge: struct(),
+          contexts: :input | :output,
           timeout: pos_integer(),
           concurrency: pos_integer()
         }
 
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
-    with {:ok, fields} <- Judge.configure(opts) do
+    with {:ok, fields} <- Judge.configure_contexts(opts) do
       {:ok, struct!(__MODULE__, fields)}
     end
   end
 
   @impl true
-  def score(%__MODULE__{} = score, %Case{} = tune_case, _output) do
-    with {:ok, question, contexts, reference} <- fields(tune_case),
+  def score(%__MODULE__{} = score, %Case{} = tune_case, output) do
+    with {:ok, question, reference} <- fields(tune_case),
+         {:ok, contexts} <- Judge.contexts(score.contexts, tune_case, output),
          :ok <- require_calls(tune_case, length(contexts)),
          {:ok, results, calls} <- judge_contexts(score, question, contexts, reference) do
       value = average_precision(Enum.map(results, & &1.relevant))
@@ -85,21 +87,17 @@ defmodule Tune.Scores.ContextPrecision do
 
   defp fields(%Case{input: input, expected: expected}) when is_map(input) do
     question = get(input, :user_input)
-    contexts = get(input, :retrieved_contexts)
     reference = if is_map(expected), do: get(expected, :reference), else: expected
 
     cond do
       not (is_binary(question) and question != "") ->
         invalid("user_input is required")
 
-      not Judge.valid_contexts?(contexts) ->
-        invalid("retrieved_contexts must be a nonempty list of nonempty strings")
-
       not (is_binary(reference) and reference != "") ->
         invalid("reference is required")
 
       true ->
-        {:ok, question, contexts, reference}
+        {:ok, question, reference}
     end
   end
 
