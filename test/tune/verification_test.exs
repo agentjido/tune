@@ -25,8 +25,65 @@ defmodule Tune.VerificationTest do
     assert report.validation.metrics.loss.delta == -1
     assert report.test.summaries.loss.mean == 1
     assert report.calls == %{}
+    assert {:ok, candidate} = Tune.dump_verified(report)
+    assert {:ok, %{v: 1}} = Tune.load(candidate, study().target)
     assert_received {:ran, 1, 0}
     refute_received {:ran, 0, 0}
+  end
+
+  test "a loss or tie never exports the search challenger" do
+    for input <- [0, 0.5] do
+      tune = study() |> Tune.data(validation: [input], test: [2]) |> Tune.vary(v: [1])
+      assert {:ok, report} = Tune.verify(tune)
+      assert report.search.value == %{v: 1}
+      assert report.value == %{v: 0}
+      assert :keep_baseline = Tune.dump_verified(report)
+      assert {:ok, _} = Tune.dump(report.search)
+      assert {:error, _} = Tune.dump_verified(%{report | selected: :candidate})
+    end
+  end
+
+  test "export checks the selected value, stage evidence and calls without rerunning" do
+    assert {:ok, report} = Tune.verify(study())
+    assert_received {:ran, 1, 0}
+
+    for bad <- [
+          nil,
+          report.search,
+          Map.delete(report, :test),
+          %{report | selected: :baseline},
+          %{report | value: %{v: 9}},
+          %{report | calls: %{judge: 7}},
+          put_in(report.search.complete?, false),
+          put_in(report.search.stop_reason, :paused),
+          put_in(report.search.parameters, %{v: 3}),
+          put_in(report.validation.complete?, false),
+          put_in(report.validation.challenger.eligible?, false),
+          put_in(report.test.observations, []),
+          put_in(report.test.complete?, false)
+        ] do
+      assert {:error, %Tune.Error.Invalid.Definition{}} = Tune.dump_verified(bad)
+    end
+
+    refute_received {:ran, _, 0}
+  end
+
+  test "weighted verification exports only learned fields" do
+    tune =
+      Tune.new(%{v: 0, secret: "private"}, run: fn target, _ -> target.v end)
+      |> Tune.data(validation: [1], test: [2])
+      |> Tune.score(:benefit, & &1, range: {0, 1})
+      |> Tune.score(:cost, & &1, range: {0, 1}, direction: :minimize)
+      |> Tune.select(weighted: [benefit: 2, cost: 1])
+      |> Tune.vary(v: [1])
+      |> Tune.search(:grid)
+
+    assert {:ok, report} = Tune.verify(tune)
+    assert {:ok, artifact} = Tune.dump_verified(report)
+    assert {:ok, json} = Tune.Artifact.encode(artifact)
+    refute json =~ "private"
+    assert {:ok, restored} = Tune.Artifact.decode(json)
+    assert {:ok, %{v: 1, secret: "fresh"}} = Tune.load(restored, %{v: 0, secret: "fresh"})
   end
 
   test "rejects reused inputs, changed labels, IDs and partial data before a callback" do
@@ -112,7 +169,11 @@ defmodule Tune.VerificationTest do
   end
 
   test "typed data is normalized before isolation checks and shares one call budget" do
-    stub = Transport.respond_with(fn _ -> Transport.chat(label: "ok") end)
+    stub =
+      Transport.respond_with(fn body ->
+        label = if Transport.prompt_text(body) =~ "demo-ticket", do: "ok", else: "wrong"
+        Transport.chat(label: label)
+      end)
 
     {:ok, predictor} =
       Tune.Predictor.new(
@@ -129,14 +190,25 @@ defmodule Tune.VerificationTest do
 
     typed =
       Tune.new(predictor, model: model)
-      |> Tune.data(train: [row.("a")], validation: [row.("b")], test: [row.("c")])
+      |> Tune.data(train: [row.("demo-ticket")], validation: [row.("b")], test: [row.("c")])
       |> Tune.score(:correct, fn _, out -> if out["label"] == "ok", do: 1, else: 0 end)
       |> Tune.search(:labeled_few_shot, k: 1)
 
-    assert {:error, _} = typed |> Tune.data(test: [%{input: %{"ticket" => "a"}}]) |> Tune.verify()
+    assert {:error, _} =
+             typed |> Tune.data(test: [%{input: %{"ticket" => "demo-ticket"}}]) |> Tune.verify()
+
     assert Transport.requests(stub) == []
     assert {:error, _} = typed |> Tune.limit(model_calls: 2) |> Tune.verify()
     assert length(Transport.requests(stub)) == 2
-    assert {:ok, %{calls: %{target: 3}}} = typed |> Tune.limit(model_calls: 3) |> Tune.verify()
+
+    assert {:ok, %{calls: %{target: 3}} = report} =
+             typed |> Tune.limit(model_calls: 3) |> Tune.verify()
+
+    assert {:ok, artifact} = Tune.dump_verified(report)
+    assert {:ok, json} = Tune.Artifact.encode(artifact)
+    assert {:ok, decoded} = Tune.Artifact.decode(json)
+    assert {:ok, loaded} = Tune.load(decoded, predictor)
+    assert loaded == report.value
+    assert length(Transport.requests(stub)) == 3
   end
 end

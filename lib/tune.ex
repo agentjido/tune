@@ -217,6 +217,17 @@ defmodule Tune do
   @spec verify(t()) :: {:ok, map()} | {:error, Exception.t()}
   def verify(%__MODULE__{} = tune), do: Tune.Pipeline.Verification.run(tune)
 
+  @doc """
+  Builds an artifact only for the candidate selected by `verify/1`.
+
+  Pass the original, trusted report. A validation tie or loss returns
+  `:keep_baseline`. Incomplete or inconsistent evidence returns an error.
+  The host decides whether the test evidence justifies using the artifact.
+  This function does not rerun the study or authenticate external data.
+  """
+  @spec dump_verified(map()) :: {:ok, Artifact.t()} | :keep_baseline | {:error, Exception.t()}
+  def dump_verified(report), do: Tune.Pipeline.Verification.dump(report)
+
   @doc "Builds a versioned artifact from a completed tuning result."
   @spec dump(Result.t()) :: {:ok, Artifact.t()} | {:error, Exception.t()}
   def dump(%Result{} = result), do: Artifact.from_result(result)

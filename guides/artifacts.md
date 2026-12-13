@@ -8,6 +8,25 @@ saves it as JSON and later loads it into a fresh copy of its own target.
 This guide tunes a ticket router offline, saves the result, and loads it
 back. No model call runs.
 
+## After verification
+
+Use `Tune.dump_verified/1` with the trusted report from `Tune.verify/1`.
+Inspect the test evidence before you deploy. A successful measurement
+can still fail your release criteria.
+
+```elixir
+case Tune.dump_verified(report) do
+  {:ok, artifact} -> Tune.Artifact.encode(artifact)
+  :keep_baseline -> :keep_baseline
+  {:error, error} -> {:error, error}
+end
+```
+
+On a validation loss or tie, keep the original configuration.
+`Tune.dump(report.search)` always refers to the search result, even when
+verification rejected it. Use `Tune.dump/1` directly when you intentionally
+save a search result without applying verification selection.
+
 ## Tune a target
 
 The router is one typed predictor. `:labeled_few_shot` picks demonstrations

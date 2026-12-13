@@ -249,8 +249,14 @@ data when the strategy needs it. See [Verify a Search](api/verify-a-search.livem
 Search and both later stages share a deadline and managed model call allowance.
 An evaluation limit applies to search. Set a case limit to bound large inputs.
 The host limits external calls and effects. Keep the original configuration.
-Only export `report.search` when `report.selected == :candidate` and the host
-accepts the evidence.
+Use `Tune.dump_verified(report)` to export the selected candidate. It returns
+`:keep_baseline` when the original wins or ties. It rejects incomplete
+evidence. The host must still accept the test result before deployment.
+
+For callback GEPA, the last proposal can use the final model call. Tune
+can finish scoring and verifying that iteration when the callback and
+scores need no more managed calls. A new proposal or a model-backed judge
+still needs a remaining call. A starting limit of zero stops the search.
 
 For separate measurements, `Tune.compare/3` with `split: :test` checks live
 search results for repeated inputs. Use `split: :validation` to inspect the

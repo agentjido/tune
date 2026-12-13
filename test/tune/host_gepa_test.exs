@@ -50,7 +50,7 @@ defmodule Tune.HostGEPATest do
     assert text =~ "lookup missing"
     assert text =~ "Guess"
     refute text =~ "private"
-    assert {:ok, artifact} = Tune.dump(report.search)
+    assert {:ok, artifact} = Tune.dump_verified(report)
     assert {:ok, json} = Tune.Artifact.encode(artifact)
     refute json =~ "private"
     assert {:ok, decoded} = Tune.Artifact.decode(json)

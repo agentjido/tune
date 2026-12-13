@@ -87,7 +87,7 @@ Export the candidate only if validation selected it and the reviewed test
 score meets your release policy. The host keeps the original configuration.
 
 ```elixir
-{:ok, artifact} = Tune.dump(report.search)
+{:ok, artifact} = Tune.dump_verified(report)
 {:ok, json} = Tune.Artifact.encode(artifact)
 {:ok, decoded} = Tune.Artifact.decode(json)
 {:ok, restored} = Tune.load(decoded, study.target)

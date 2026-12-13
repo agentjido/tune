@@ -112,7 +112,7 @@ defmodule Tune.Examples.AgentEvidence do
         |> configure(strategy)
 
       {:ok, %{selected: :candidate} = report} = Tune.verify(study)
-      {:ok, artifact} = Tune.dump(report.search)
+      {:ok, artifact} = Tune.dump_verified(report)
       {:ok, comparison} = Tune.compare(study, artifact, split: :test)
       true = comparison.complete?
 

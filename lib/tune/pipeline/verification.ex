@@ -28,7 +28,7 @@ defmodule Tune.Pipeline.Verification do
            Tune.compare(remaining(frozen, limits, [search]), search, split: :validation),
          :ok <-
            complete(valid?(validation.baseline) and valid?(validation.challenger), :validation),
-         improved = validation.challenger.selected_score > validation.baseline.selected_score,
+         improved = improved?(validation),
          target = if(improved, do: search.value, else: tune.target),
          stages = [search, validation.baseline, validation.challenger],
          final = remaining(%{frozen | target: target}, limits, stages),
@@ -51,16 +51,66 @@ defmodule Tune.Pipeline.Verification do
     error in [Error.Invalid.Dataset, Error.Invalid.Definition] -> {:error, error}
   end
 
+  def dump(%{
+        selected: selected,
+        value: value,
+        search: %Tune.Result{complete?: true, stop_reason: reason} = search,
+        validation: %Tune.Comparison{split: :validation, complete?: true} = validation,
+        test: test,
+        calls: counts
+      })
+      when reason in [:completed, :patience, :target_score] do
+    stages = [validation.baseline, validation.challenger, test]
+
+    with true <- Enum.all?(stages, &valid?/1),
+         true <- Enum.all?([search | stages], &Tune.Score.valid_calls?(&1.calls)),
+         true <- counts == calls([search | stages]) do
+      case {selected, improved?(validation)} do
+        {:baseline, false} -> :keep_baseline
+        {:candidate, true} when value === search.value -> export(search)
+        _ -> invalid("inconsistent verification selection")
+      end
+    else
+      _ -> invalid("incomplete verification evidence")
+    end
+  end
+
+  def dump(_), do: invalid("expected a complete Tune.verify/1 report")
+
+  defp export(%{metadata: %{strategy: strategy}, best: best} = search)
+       when strategy in [:grid, :genetic, :gepa] do
+    case best do
+      %Tune.Candidate{value: value, parameters: params}
+      when value === search.value and params === search.parameters ->
+        Tune.dump(search)
+
+      _ ->
+        invalid("inconsistent winning parameters")
+    end
+  end
+
+  defp export(search), do: Tune.dump(search)
+
+  defp improved?(validation),
+    do: validation.challenger.selected_score > validation.baseline.selected_score
+
   defp signature(%{runner: nil, target: program}), do: Program.signature(program)
   defp signature(_), do: {:ok, nil}
 
   defp complete(true, _), do: :ok
   defp complete(false, stage), do: invalid("#{stage} failed or was incomplete")
 
-  defp valid?(evaluation) do
-    evaluation.complete? and evaluation.eligible? and
-      Enum.all?(evaluation.observations, &(&1.status == :ok))
-  end
+  defp valid?(%Tune.Evaluation{
+         complete?: true,
+         eligible?: true,
+         stop_reason: :completed,
+         selected_score: score,
+         observations: [_ | _] = rows
+       })
+       when is_number(score),
+       do: Enum.all?(rows, &match?(%{status: :ok}, &1))
+
+  defp valid?(_), do: false
 
   defp remaining(tune, limits, stages) do
     counts = calls(stages)

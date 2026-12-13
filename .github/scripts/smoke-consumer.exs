@@ -7,12 +7,19 @@ study =
 
 {:ok, %Tune.Evaluation{selected_score: 3.0}} = Tune.evaluate(study)
 {:ok, winner} = Tune.tune(study)
+{:ok, verified} = Tune.verify(study)
+{:ok, artifact} = Tune.dump_verified(verified)
+{:ok, encoded} = Tune.Artifact.encode(artifact)
+{:ok, decoded} = Tune.Artifact.decode(encoded)
+{:ok, %{weight: 3}} = Tune.load(decoded, %{weight: 1})
+{:ok, tie} = study |> Tune.vary(weight: [1]) |> Tune.verify()
+:keep_baseline = Tune.dump_verified(tie)
 
 {:ok, %Tune.Comparison{challenger: %Tune.Evaluation{selected_score: 9.0}}} =
   Tune.compare(study, winner, split: :test)
 
 for {app, _, _} <- Application.loaded_applications() do
-  false = app in [:jido, :jidoka]
+  false = app in [:imp, :jido, :jidoka]
 end
 
 if System.get_env("TUNE_SMOKE_SOURCE") do
