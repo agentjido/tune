@@ -21,11 +21,57 @@ policy on validation tickets, reloads the artifact and compares it on new
 test tickets. Expect a recommendation for a complete run and a hold on
 interruption. Missing evidence or excessive tool cost also stops acceptance.
 
+## Offline benchmark
+
+The demo prints a JSON record for each strategy. Both start with a guess.
+Grid tries two policies. GEPA gets one scripted instruction through ReqLLM.
+Both verify on the same splits, reload the artifact and compare on two
+independent tickets. Each has two validated candidates, an answer change of
+zero and a completion change of +1. Grid uses 14 host calls and no proposals.
+GEPA uses 18 host calls and one proposal. The extra four calls run the parent
+and child on two training cases. The count includes verification and a
+separate paired comparison for both strategies. Repeat only with safe inputs.
+These fixed results check execution and accounting. They cannot predict
+live model quality or cost.
+
+## Three prompts on 30 held-out tickets
+
+The last JSON line comes from the [pilot](support/pilot.ex). Read the
+[ticket fixture](support/tickets.ex) first. It generates ten families of
+six cases each. Families 1 and 2 train GEPA. Families 3 and 4 select a
+prompt. Family 5 checks each selected result. Families 6 through 10 stay
+out of both searches. The fixture scripts the answers, failed calls and
+retries for each instruction.
+
+Grid and GEPA each have a limit of 80 host runs, five search evaluations
+and one managed model call. Grid uses 54 host runs. GEPA uses 78 and one
+scripted proposal. The counts include validation and verification. Only
+validation decides the preferred prompt. Reload each selected artifact
+before starting three fresh trials on each of the final 30 tickets.
+
+| Prompt | Passed trials | Tool attempts | Retries |
+| --- | ---: | ---: | ---: |
+| Original | 30/90 | 0 | 0 |
+| Grid | 60/90 | 60 | 0 |
+| GEPA | 90/90 | 75 | 15 |
+
+Check the answer, source citation, required calls, forbidden calls, maximum
+attempts and verified outcomes. A correct guess can fail. Each pair uses
+the same case and trial number. The pilot checks the complete list even
+when both sides omit the same trial. It also scores the saved traces again
+and checks that the verdicts match. Replaying a trace adds no fresh trial.
+
+The interval uses 30 case means. The cases share templates, so the numbers
+describe this fixture only. Count one synthetic cost unit per logical turn
+and tool attempt. The reported time measures the local callback. The pure
+fixture simulates the final answer for a correction. The separate
+[host exercise](../../../docs/progress/2026-12-13-tune-release-and-jidoka-pilot.md)
+runs both turns in one Jidoka session and checks rollback.
+
 ## Limits
 
-All tickets are synthetic. Each scripted tool costs one unit. There are
-no network calls or live agents. The host owns production costs, permissions,
-effects and any release action.
+All tickets are synthetic. The demo uses no network calls or live agents.
+The host owns production costs, permissions, effects and any release action.
 
 ## Core Fit and Gaps
 

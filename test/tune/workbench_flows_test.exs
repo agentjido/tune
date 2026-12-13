@@ -91,6 +91,25 @@ defmodule Tune.WorkbenchFlowsTest do
     end)
   end
 
+  test "artifact list compares learned fields only within one study" do
+    study = offline_study(%{}, %{validation: [2]})
+    assert {:ok, first} = Runner.start(study, :tune)
+    first = finished(first.id)
+    assert render(Artifacts, mount(Artifacts)) =~ "First artifact"
+    assert {:ok, second} = Runner.start(study, :tune)
+    assert finished(second.id).artifact
+    assert render(Artifacts, mount(Artifacts)) =~ "No learned values changed"
+    assert {:ok, updated} = Store.update_study(study.id, %{data: %{validation: [-1]}})
+    assert {:ok, third} = Runner.start(updated, :tune)
+    last = finished(third.id)
+    assert {:ok, ["weight"]} = Tune.Artifact.diff(first.artifact, last.artifact)
+
+    assert {:error, _} =
+             Tune.Artifact.diff(first.artifact, %{last.artifact | target_fingerprint: "different"})
+
+    assert render(Artifacts, mount(Artifacts)) =~ "weight"
+  end
+
   test "creates a study through the form, edits its settings, and previews a saved data row" do
     assert render(StudyLive.Index, mount(StudyLive.Index)) =~ "Create a study to configure"
     new = mount(StudyLive.New)
@@ -230,6 +249,8 @@ defmodule Tune.WorkbenchFlowsTest do
     assert report =~ ~s(<meter aria-hidden="true")
     assert report =~ ">Best</dt>"
     assert report =~ "Download JSON"
+    assert report =~ "Candidate history (3)"
+    assert report =~ "Eligible"
 
     preflight = render(StudyLive.Run, mount(StudyLive.Run, study.id))
     assert preflight =~ "Compare with baseline"

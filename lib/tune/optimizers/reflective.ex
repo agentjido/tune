@@ -25,13 +25,14 @@ defmodule Tune.Optimizers.Reflective do
 
   alias Tune.Case
   alias Tune.Evaluation
+  alias Tune.Optimizers.Checkpoint
   alias Tune.Optimizers.Shared
   alias Tune.Search.Program.Context
 
   @type component :: %{
           name: String.t(),
-          get: (Tune.t() -> String.t()),
-          put: (Tune.t(), String.t() -> {:ok, Tune.t()} | {:error, term()}),
+          get: (map() -> String.t()),
+          put: (map(), String.t() -> {:ok, map()} | {:error, term()}),
           propose: (Context.t(), String.t(), String.t() -> {String.t() | nil, Context.t()})
         }
 
@@ -40,6 +41,8 @@ defmodule Tune.Optimizers.Reflective do
     Zoi.keyword(
       fields ++
         [
+          on_checkpoint: Zoi.function(arity: 1) |> Zoi.optional(),
+          resume: Zoi.any() |> Zoi.optional(),
           max_iterations: Zoi.integer() |> Zoi.positive() |> Zoi.default(8),
           minibatch_size: Zoi.integer() |> Zoi.positive() |> Zoi.default(3),
           use_merge: Zoi.boolean() |> Zoi.default(true),
@@ -49,9 +52,23 @@ defmodule Tune.Optimizers.Reflective do
     )
   end
 
-  @spec run(map(), Tune.t(), [component()], Context.t()) ::
-          {:ok, Tune.t(), Context.t()} | {:error, term(), Context.t()}
+  @spec run(map(), map(), [component()], Context.t()) ::
+          {:ok, map(), Context.t()} | {:error, term(), Context.t()}
   def run(config, program, components, ctx) do
+    case Checkpoint.prepare(config, program, ctx) do
+      {:ok, config, start} ->
+        {state, ctx, next} = initialize(start, program, components, ctx)
+        {state, ctx} = loop(config, components, state, ctx, next)
+        finish(state, ctx)
+
+      {:error, error} ->
+        {:error, error, ctx}
+    end
+  end
+
+  defp initialize({_, _, _} = start, _, _, _), do: start
+
+  defp initialize(:start, program, components, ctx) do
     {evaluation, ctx} = Context.evaluate_validation(ctx, program)
     {id, ctx} = Context.consider(ctx, program, evaluation, %{label: "baseline", parents: []})
     {order, ctx} = Context.shuffle(ctx, ctx.train)
@@ -66,14 +83,17 @@ defmodule Tune.Optimizers.Reflective do
       log: []
     }
 
-    {state, ctx} =
-      if evaluation.complete?, do: loop(config, components, state, ctx, 1), else: {state, ctx}
+    {state, ctx, if(evaluation.complete?, do: 1, else: :stop)}
+  end
 
+  defp finish(state, ctx) do
     ctx =
       ctx
       |> Context.note(:iterations, Enum.reverse(state.log))
       |> Context.note(:pool, Enum.map(state.pool, &Map.take(&1, [:id, :parents, :mean, :texts])))
-      |> then(&if(Context.exhausted?(&1), do: Context.stop(&1, :budget_exhausted), else: &1))
+      |> then(
+        &if(Context.evaluation_exhausted?(&1), do: Context.stop(&1, :budget_exhausted), else: &1)
+      )
 
     Context.best(ctx)
   end
@@ -93,12 +113,14 @@ defmodule Tune.Optimizers.Reflective do
 
   defp row_score(%{metadata: metadata}, _evaluation), do: Map.get(metadata, :selected_score)
 
+  defp loop(_config, _components, state, ctx, :stop), do: {state, ctx}
+
   defp loop(config, _components, state, ctx, iteration) when iteration > config.max_iterations,
     do: {state, ctx}
 
   defp loop(config, components, state, ctx, iteration) do
     if Context.exhausted?(ctx) do
-      {state, ctx}
+      {state, Context.stop(ctx, :budget_exhausted)}
     else
       {state, ctx} =
         if config.use_merge and rem(iteration, config.merge_every) == 0 do
@@ -110,7 +132,11 @@ defmodule Tune.Optimizers.Reflective do
           reflect(config, components, state, ctx, iteration)
         end
 
-      loop(config, components, state, ctx, iteration + 1)
+      if not Context.exhausted?(ctx) and Checkpoint.pause?(config, iteration, state, ctx) do
+        {state, Context.stop(ctx, :paused)}
+      else
+        loop(config, components, state, ctx, iteration + 1)
+      end
     end
   end
 
@@ -120,24 +146,24 @@ defmodule Tune.Optimizers.Reflective do
     component = Enum.at(components, rem(index, length(components)))
     state = put_in(state.next_component[parent.id], index + 1)
     {batch, state} = minibatch(config, state)
-    {traces, ctx} = traces(parent.program, batch, ctx)
+    {parent_total, feedback, ctx} = evidence(parent.program, batch, ctx)
 
-    parent_total =
-      if Enum.all?(traces, &is_number(&1.score)), do: Enum.sum(Enum.map(traces, & &1.score))
-
-    {text, ctx} = component.propose.(ctx, component.get.(parent.program), render(traces))
+    {text, ctx} =
+      if feedback && not Context.exhausted?(ctx),
+        do: component.propose.(ctx, component.get.(parent.program), feedback),
+        else: {nil, ctx}
 
     with text when is_binary(text) <- text,
          false <- text == component.get.(parent.program),
          {:ok, child} <- component.put.(parent.program, text),
-         false <- Context.exhausted?(ctx) do
+         false <- Context.evaluation_exhausted?(ctx) do
       {mini, ctx} = Context.evaluate(ctx, child, batch)
 
       child_total =
         if mini.eligible?, do: Enum.sum(Enum.map(mini.observations, & &1.metadata.selected_score))
 
       if mini.eligible? and (is_nil(parent_total) or child_total > parent_total) and
-           not Context.exhausted?(ctx) do
+           not Context.evaluation_exhausted?(ctx) do
         {evaluation, ctx} = Context.evaluate_validation(ctx, child)
 
         {state, ctx} =
@@ -170,8 +196,37 @@ defmodule Tune.Optimizers.Reflective do
       end
     else
       _ ->
+        ctx =
+          if is_nil(text) and Context.exhausted?(ctx),
+            do: Context.stop(ctx, :budget_exhausted),
+            else: ctx
+
         {log(state, iteration, :reflect, parent.id, component.name, false, nil, parent_total),
          ctx}
+    end
+  end
+
+  defp evidence(program, batch, %{host: nil} = ctx) do
+    {traces, ctx} = traces(program, batch, ctx)
+    total = if Enum.all?(traces, &is_number(&1.score)), do: Enum.sum(Enum.map(traces, & &1.score))
+    {total, render(traces), ctx}
+  end
+
+  defp evidence(target, batch, ctx) do
+    {evaluation, ctx} = Context.evaluate(ctx, target, batch)
+
+    if evaluation.eligible? and Enum.all?(evaluation.observations, &(&1.status == :ok)) do
+      rows =
+        Enum.map(evaluation.observations, fn row ->
+          %{
+            score: row.metadata.selected_score,
+            feedback: Map.take(row.feedback, Tune.Score.Selector.names(ctx.selector))
+          }
+        end)
+
+      {Enum.sum(Enum.map(rows, & &1.score)), JSON.encode!(rows), ctx}
+    else
+      {nil, nil, ctx}
     end
   end
 

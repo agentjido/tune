@@ -9,6 +9,22 @@ Every model call in this guide goes to a scripted transport, so the code runs
 offline with no credentials. Add `{:plug, "~> 1.20 and >= 1.20.4"}` to your
 project's dependencies to run the scripted examples.
 
+## Start with one predictor
+
+Pass typed fields directly when the predictor owns its signature.
+
+```elixir
+{:ok, predictor} =
+  Tune.Predictor.new(
+    instructions: "Classify a support ticket.",
+    inputs: [text: Zoi.string()],
+    outputs: [kind: Zoi.enum(["billing", "technical"])]
+  )
+```
+
+The same validation applies to `signature: ...`. Use one form per predictor.
+A shared signature can still use the explicit form.
+
 ## Define the program
 
 The program answers a refund question in two steps. `extract` picks the policy

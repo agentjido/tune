@@ -64,6 +64,14 @@ mix deps.get
 
 Tune is tested with Elixir 1.18 on OTP 27 and Elixir 1.20 on OTP 29.
 
+## Verify a search
+
+The [offline notebook](guides/api/verify-a-search.livemd) uses `Tune.verify/1`
+to reject repeated inputs, choose on validation data and measure the selected
+value on test data. See [agent evaluation](guides/agent_evaluation.md) to
+score saved tool evidence or improve one instruction in a host callback.
+Use the source checkout for these additions until the next release.
+
 ## Quick Start
 
 This example picks a review threshold for a ticket router. It runs offline and

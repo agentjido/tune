@@ -52,6 +52,14 @@ defmodule Tune.AgentTrace do
     duration_ms: Zoi.integer() |> Zoi.min(0) |> Zoi.optional()
   }
 
+  @doc """
+  Import a decoded ATIF-v1.8 trajectory into a host row with matching session ID.
+  Pass a map from call IDs to verified "ok" or "error" results. Unknown outcomes
+  keep evidence incomplete. Raw message content and arguments are discarded.
+  """
+  def from_atif(trace, row, statuses \\ %{}),
+    do: Tune.AgentTrace.ATIF.import_row(trace, row, statuses)
+
   @doc "Returns an allowlisted replay row. Missing calls always mean incomplete evidence."
   def parse(row, opts \\ []) do
     with {:ok, opts} <-

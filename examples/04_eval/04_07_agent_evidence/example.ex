@@ -2,6 +2,7 @@ defmodule Tune.Examples.AgentEvidence do
   @moduledoc "Check lookup evidence before recommending an agent configuration."
   alias Tune.AgentTrace
   alias Tune.Artifact
+  alias Tune.Examples.Support.Transport
   alias Tune.Scores.Check
   alias Tune.Scores.ToolSuccess
   alias Tune.Scores.ToolUseCorrectness
@@ -76,6 +77,69 @@ defmodule Tune.Examples.AgentEvidence do
        }}
     end
   end
+
+  @doc "Compare a two-policy grid with a scripted GEPA proposal on the same tickets."
+  def benchmark do
+    stub = Transport.script([Transport.chat(new_instruction: "lookup")])
+
+    proposal = [
+      model: Transport.model(),
+      adapter: Tune.Adapter.Chat,
+      request_options: Transport.request_options(stub)
+    ]
+
+    for strategy <- [:grid, :gepa] do
+      counter = :counters.new(1, [])
+
+      run = fn config, input ->
+        :counters.add(counter, 1, 1)
+        host(config, input)
+      end
+
+      study =
+        Tune.new(%{policy: "guess"}, run: run, proposal: proposal)
+        |> Tune.data(
+          train: tickets(["tr1", "tr2"]),
+          validation: tickets(["v1", "v2"]),
+          test: tickets(["t1", "t2"])
+        )
+        |> Tune.score(:completed, %ToolSuccess{})
+        |> Tune.score(:answer, fn row, out ->
+          if out.response == row.expected.response, do: 1, else: 0
+        end)
+        |> Tune.select(:completed)
+        |> Tune.limit(model_calls: 4, seed: 42)
+        |> configure(strategy)
+
+      {:ok, %{selected: :candidate} = report} = Tune.verify(study)
+      {:ok, artifact} = Tune.dump_verified(report)
+      {:ok, comparison} = Tune.compare(study, artifact, split: :test)
+      true = comparison.complete?
+
+      %{
+        strategy: strategy,
+        candidates: length(report.search.history),
+        target_runs: :counters.get(counter, 1),
+        proposals: length(Transport.requests(stub)),
+        paired: comparison.metrics.completed.paired_count,
+        answer_delta: comparison.metrics.answer.delta,
+        completion_delta: comparison.metrics.completed.delta,
+        test_score: report.test.selected_score
+      }
+    end
+  end
+
+  defp configure(study, :grid),
+    do: study |> Tune.vary(policy: ["guess", "lookup"]) |> Tune.search(:grid)
+
+  defp configure(study, :gepa),
+    do:
+      Tune.search(study, :gepa,
+        parameter: :policy,
+        objective: "Look up ticket status",
+        max_iterations: 1,
+        minibatch_size: 2
+      )
 
   defp select(study, opts) do
     study

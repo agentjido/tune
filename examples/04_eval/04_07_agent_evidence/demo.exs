@@ -1,5 +1,7 @@
 alias Tune.Examples.AgentEvidence
 
+IO.puts(JSON.encode!(AgentEvidence.benchmark()))
+
 {:ok, replay} = AgentEvidence.replay()
 true = replay.forward.passed
 false = replay.reverse.passed
@@ -12,3 +14,9 @@ IO.puts(
 )
 
 IO.puts("Recommend the verified candidate. Hold the interrupted run.")
+
+pilot = AgentEvidence.Pilot.run()
+:gepa = pilot.preferred
+false = pilot.grid.passed
+true = pilot.gepa.passed
+IO.puts(JSON.encode!(pilot))

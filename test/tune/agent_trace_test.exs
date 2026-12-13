@@ -37,6 +37,98 @@ defmodule Tune.AgentTraceTest do
   @case %Case{id: "T-1", input: @row.input, expected: @row.expected}
   @verdict %{score: 0.9, success: true, reasoning: "Verified", failure_modes: []}
 
+  defp export do
+    step = fn n, id, status ->
+      %{
+        "source" => "agent",
+        "step_id" => n,
+        "message" => @secret,
+        "tool_calls" => [
+          %{
+            "tool_call_id" => id,
+            "function_name" => "lookup",
+            "arguments" => %{"key" => @secret},
+            "extra" => %{"outcome" => status}
+          }
+        ],
+        "observation" => %{
+          "results" => [
+            %{"source_call_id" => id, "content" => @secret, "extra" => %{"outcome" => status}}
+          ]
+        }
+      }
+    end
+
+    %{
+      "schema_version" => "ATIF-v1.8",
+      "session_id" => "session",
+      "steps" => [
+        Map.put(step.(1, "past", "result"), "is_copied_context", true),
+        step.(2, "a", "refused"),
+        step.(3, "b", "result")
+      ],
+      "extra" => %{"terminal_event" => "run_finished"}
+    }
+  end
+
+  test "ATIF pairs calls with observations, excludes copied history and requires a verified result" do
+    row = update_in(@row.output, &Map.delete(&1, :tool_calls))
+    assert {:ok, parsed} = AgentTrace.from_atif(export(), row, %{"b" => "ok"})
+    assert parsed.metadata.evidence_complete
+
+    assert [%{seq: 1, call_id: "a", status: "error"}, %{seq: 2, call_id: "b", status: "ok"}] =
+             parsed.output.tool_calls
+
+    refute JSON.encode!(parsed) =~ @secret
+    rules = [lookup: {%ToolSuccess{}, :maximize, 1}]
+    assert {:ok, %{passed: true}} = Tune.Suite.run([parsed], rules)
+    assert {:ok, failed} = AgentTrace.from_atif(export(), row, %{"b" => "error"})
+    assert {:ok, %{passed: false}} = Tune.Suite.run([failed], rules)
+
+    for trace <- [
+          export(),
+          put_in(export(), ["extra", "terminal_event"], "run_failed"),
+          put_in(export(), ["steps", Access.at(2), "observation", "results"], [])
+        ] do
+      assert {:ok, incomplete} = AgentTrace.from_atif(trace, row)
+      refute incomplete.metadata.evidence_complete
+      assert {:ok, %{passed: false}} = Tune.Suite.run([incomplete], rules)
+    end
+
+    history_only = update_in(export(), ["steps"], &Enum.take(&1, 1))
+    assert {:ok, copied} = AgentTrace.from_atif(history_only, row)
+    refute copied.metadata.evidence_complete
+
+    gap = put_in(export(), ["extra", "diagnostics"], [%{"unmatched_tool_result" => true}])
+    assert {:ok, incomplete} = AgentTrace.from_atif(gap, row, %{"b" => "ok"})
+    refute incomplete.metadata.evidence_complete
+  end
+
+  test "ATIF rejects ambiguous call identity and conflicting outcomes" do
+    row = update_in(@row.output, &Map.delete(&1, :tool_calls))
+    call = ["steps", Access.at(2), "tool_calls", Access.at(0)]
+    result = ["steps", Access.at(2), "observation", "results"]
+
+    for bad <- [
+          nil,
+          %{},
+          Map.put(export(), "session_id", "another"),
+          Map.put(export(), "steps", Enum.reverse(export()["steps"])),
+          put_in(export(), call ++ ["tool_call_id"], "a"),
+          put_in(export(), call ++ ["extra", "outcome"], "unknown"),
+          put_in(export(), result ++ [Access.at(0), "source_call_id"], "z"),
+          update_in(export(), result, &(&1 ++ &1)),
+          Map.put(export(), "steps", List.duplicate(%{}, 513))
+        ] do
+      assert {:error, _} = AgentTrace.from_atif(bad, row)
+    end
+
+    assert {:error, _} = AgentTrace.from_atif(export(), @row)
+    assert {:error, _} = AgentTrace.from_atif(export(), row, %{"a" => "ok"})
+    assert {:error, _} = AgentTrace.from_atif(export(), row, %{"c" => "ok"})
+    assert {:error, _} = AgentTrace.from_atif(export(), row, [])
+  end
+
   defp judge(stub) do
     {:ok, judge} =
       TaskSuccess.new(

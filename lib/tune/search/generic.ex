@@ -17,7 +17,11 @@ defmodule Tune.Search.Generic do
         {:ok, rows, truncated?} ->
           cases = Enum.with_index(rows, &Case.normalize/2)
           Dataset.report(limits, :validation, :effective, cases)
-          {{cases, truncated?}, study}
+
+          metadata =
+            Map.put(study.metadata, :seen_inputs, Tune.Pipeline.Verification.inputs(cases))
+
+          {{cases, truncated?}, %{study | metadata: metadata}}
 
         {:stopped, reason} ->
           {{[], false}, Study.stop(study, reason)}

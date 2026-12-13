@@ -227,3 +227,68 @@ choices, not provider output.
 - [Programs](programs.md) shows how to declare the parameters these strategies change.
 - [Artifacts](artifacts.md) saves a result and loads it into fresh code.
 - [QA prompts](examples/qa-prompts.livemd) runs `:mipro_v2` offline with scripted replies.
+
+## Verify on independent cases
+
+Call `Tune.verify/1` on a study with validation and test data. Supply training
+data when the strategy needs it. See [Verify a Search](api/verify-a-search.livemd).
+
+1. Tune snapshots each finite source once. It rejects empty or truncated splits,
+   repeated inputs and repeated explicit IDs within or across splits. Generated
+   row numbers are local to each split. Program inputs use signature normalization.
+   Callback inputs use exact Elixir values. Normalize semantically equivalent
+   inputs in the host before you supply them.
+2. Tune runs the requested search. It compares the candidate and original
+   again on validation data. Both need complete scores. Errors stop verification.
+   A tie retains the original, including when a search excludes it.
+3. Only the selected value runs on test. Read `report.selected`, `report.value`,
+   `report.validation`, `report.test` and `report.calls`. The test score cannot
+   change the selection. A successful return says the measurement completed.
+   Your application decides whether the test result is good enough.
+
+Search and both later stages share a deadline and managed model call allowance.
+An evaluation limit applies to search. Set a case limit to bound large inputs.
+The host limits external calls and effects. Keep the original configuration.
+Use `Tune.dump_verified(report)` to export the selected candidate. It returns
+`:keep_baseline` when the original wins or ties. It rejects incomplete
+evidence. The host must still accept the test result before deployment.
+
+For callback GEPA, the last proposal can use the final model call. Tune
+can finish scoring and verifying that iteration when the callback and
+scores need no more managed calls. A new proposal or a model-backed judge
+still needs a remaining call. A starting limit of zero stops the search.
+
+For separate measurements, `Tune.compare/3` with `split: :test` checks live
+search results for repeated inputs. Use `split: :validation` to inspect the
+selection set. Artifacts omit individual input hashes. The host must verify
+data separation when comparing a stored artifact or a manually built result.
+
+## Pause a reflective search
+
+GEPA and Optimize Anything accept `on_checkpoint:` and `resume:`. Capture a
+private in-memory checkpoint after an iteration. Return `:halt` to pause or
+`:ok` to continue. Use `Tune.tune/1` for a deliberate pause.
+
+```elixir
+owner = self()
+pause = fn saved ->
+  send(owner, {:checkpoint, saved})
+  :halt
+end
+
+{:gepa, opts} = study.strategy
+{:ok, %{stop_reason: :paused}} =
+  study |> Tune.search(:gepa, opts ++ [on_checkpoint: pause]) |> Tune.tune()
+
+receive do
+  {:checkpoint, saved} ->
+    study |> Tune.search(:gepa, opts ++ [resume: saved]) |> Tune.tune()
+end
+```
+
+Use the same study, data, roles, callback values, scores, seed and limits.
+Resume carries the remaining call and evaluation budgets forward. Set a
+new deadline for the resumed invocation. Keep the checkpoint private to
+this BEAM instance. It retains data, functions and runtime configuration.
+Never serialize it. Resume skips the saved work. Discard a checkpoint if
+the host changed or an external effect after the checkpoint is uncertain.

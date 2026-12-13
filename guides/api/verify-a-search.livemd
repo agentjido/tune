@@ -1,0 +1,96 @@
+# Verify a search
+
+Pick a review threshold and check it on new tickets. You need no model or
+credentials. Each ticket has a different risk value. Replacing a label or
+a case ID does not make a repeated input independent.
+
+## Setup
+
+Open this notebook in a local Livebook runtime. Set `TUNE_PATH` to your Tune
+checkout or start the runtime from the checkout. The first install needs
+access to the dependency registry.
+
+```elixir
+unless Code.ensure_loaded?(Tune) do
+  Mix.install([{:tune, path: System.get_env("TUNE_PATH", File.cwd!())}])
+end
+```
+
+## Separate the cases
+
+Keep test labels out of the runner. Tune checks each input and explicit
+case ID before the first candidate runs.
+
+```elixir
+route = fn config, risk ->
+  if risk >= config.threshold, do: "review", else: "standard"
+end
+
+validation = [
+  %{id: "a", input: 52, expected: "standard"},
+  %{id: "b", input: 61, expected: "review"}
+]
+test = [
+  %{id: "c", input: 55, expected: "standard"},
+  %{id: "d", input: 64, expected: "review"}
+]
+
+study =
+  Tune.new(%{threshold: 50}, run: route)
+  |> Tune.data(validation: validation, test: test)
+  |> Tune.vary(threshold: [50, 60, 70])
+  |> Tune.score(:accuracy, %Tune.Scores.Classification{})
+  |> Tune.search(:grid)
+```
+
+## Check the decision
+
+Tune checks both configurations again on validation data. A tie keeps the
+original. Only the selected configuration runs on test data. Inspect the
+test score separately before you decide to ship.
+
+```elixir
+{:ok, report} = Tune.verify(study)
+:candidate = report.selected
+60 = report.value.threshold
+0.5 = report.validation.metrics.accuracy.delta
+1.0 = report.test.selected_score
+%{} = report.calls
+{report.selected, report.value, report.test.selected_score}
+```
+
+## Inspect each class
+
+Review the minority class even when the overall accuracy is high.
+
+```elixir
+pairs = for row <- report.test.observations, do: {row.metadata.case.expected, row.output}
+{:ok, labels} = Tune.Scores.Classification.report(pairs)
+1.0 = labels.macro_f1
+labels.classes
+```
+
+## Try a bad split
+
+This case has a new ID and a different label. It repeats an input.
+Replace the case with independent data before you continue.
+
+```elixir
+bad = Tune.data(study, test: [%{id: "e", input: 52, expected: "review"}])
+{:error, problem} = Tune.verify(bad)
+"reused input in test" = problem.message
+```
+
+## Keep the original for rollback
+
+Export the candidate only if validation selected it and the reviewed test
+score meets your release policy. The host keeps the original configuration.
+
+```elixir
+{:ok, artifact} = Tune.dump_verified(report)
+{:ok, json} = Tune.Artifact.encode(artifact)
+{:ok, decoded} = Tune.Artifact.decode(json)
+{:ok, restored} = Tune.load(decoded, study.target)
+true = restored == report.value
+{study.target, restored}
+```

@@ -204,3 +204,60 @@ on unseen cases and check every required measure, cost and paired count.
 Keep the original artifact, reader and pinned revision for rollback.
 Restore those originals without rerunning tools. For ambiguous version 1
 schemas, re-export from trusted original program definitions and values.
+
+## Improve one host instruction
+
+Keep execution in the host. Supply a two-argument runner and a separate
+ReqLLM proposal configuration. The following study assumes redacted cases,
+a safe replay environment, and a host that enforces its own budget.
+
+```elixir
+study =
+  Tune.new(%{instruction: "Answer the question."}, run: runner, proposal: proposal)
+  |> Tune.data(train: train, validation: validation, test: test)
+  |> Tune.score(:lookup, %Tune.Scores.ToolSuccess{})
+  |> Tune.search(:gepa,
+    parameter: :instruction,
+    objective: "Verify ticket status with the lookup tool.",
+    max_iterations: 3
+  )
+  |> Tune.limit(seed: 42, model_calls: 8)
+
+{:ok, report} = Tune.verify(study)
+```
+
+The search can change only the named text field. It evaluates the original
+and proposed instruction on a training batch before it admits a candidate
+to validation. Use a custom score that returns `%{score: number, feedback: text}`
+to send a short reason to the proposal model. Check that the objective,
+instruction and selected score feedback are safe to send. Tune omits raw
+cases, traces, other score feedback and host output from the proposal.
+A managed call limit covers proposals and managed judges. A host callback
+can run many times. Never use it to repeat production side effects.
+
+## Import tool evidence from ATIF
+
+Use `Tune.AgentTrace.from_atif(trace, row, statuses)` with a decoded
+ATIF-v1.8 JSON map. Supply the same authorized case and metadata as for
+`parse/2`, including a matching session ID. Set the response and status in
+`row.output` and omit tool calls. Tune reads only current calls and matches
+each to its observation by ID in the same step. The supported export uses
+`extra.terminal_event` and `extra.outcome`. See the
+[ATIF export contract](https://imp.hexdocs.pm/Imp.Trajectory.html).
+
+```elixir
+statuses = %{"run-1:4" => "error", "run-1:7" => "ok"}
+{:ok, saved} = Tune.AgentTrace.from_atif(trace, row, statuses)
+```
+
+Only supply an outcome after the host has verified it. A returned result
+alone cannot establish success. Unknown outcomes, missing results, capture
+gaps and unfinished runs leave evidence incomplete. Refused and unsent
+attempts earn no success credit. Conflicting evidence is invalid. Tune
+discards copied context, raw arguments, reasoning, messages and tool result
+content. The host must authorize and redact the supplied row and identifiers.
+
+The importer accepts at most 512 steps, 128 current calls and 1 MiB of
+decoded data measured by Erlang external size. The resulting agent row must
+fit the existing 64 KiB limit. This is a tool evidence reader for the
+specified fields. It does not reconstruct an agent or run tools.

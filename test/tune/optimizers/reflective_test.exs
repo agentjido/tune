@@ -111,6 +111,38 @@ defmodule Tune.Optimizers.ReflectiveTest do
       assert Enum.all?(tl(pool), &(&1.parents != []))
     end
 
+    test "a program checkpoint resumes without repeating previous model calls" do
+      owner = self()
+
+      pause = fn cp ->
+        send(owner, {:saved, cp})
+        :halt
+      end
+
+      task =
+        Tune.new(GroundedQA.new(), model: config(qa_target()), proposal: config(reflector()))
+        |> Tune.data(train: qa_rows("train"), validation: qa_rows(""))
+        |> Tune.score(:accuracy, fn row, out ->
+          if out["answer"] == row.expected["answer"], do: 1, else: 0
+        end)
+        |> Tune.limit(seed: 11, model_calls: 200)
+
+      opts = [max_iterations: 2, minibatch_size: 1]
+      assert {:ok, full} = task |> Tune.search(:gepa, opts) |> Tune.tune()
+
+      assert {:ok, %{stop_reason: :paused}} =
+               task |> Tune.search(:gepa, opts ++ [on_checkpoint: pause]) |> Tune.tune()
+
+      assert_received {:saved, saved}
+      assert {:ok, resumed} = task |> Tune.search(:gepa, opts ++ [resume: saved]) |> Tune.tune()
+      assert resumed.calls == full.calls
+      assert resumed.metadata.notes.iterations == full.metadata.notes.iterations
+      assert {:ok, artifact} = Tune.dump(resumed)
+      assert {:ok, json} = Tune.Artifact.encode(artifact)
+      refute json =~ "test-secret-key"
+      refute json =~ "resume"
+    end
+
     test "complementary children with a common ancestor are merged" do
       results = for seed <- 0..5, do: gepa(max_iterations: 6, merge_every: 3, seed: seed)
       assert Enum.all?(results, &match?({:ok, _, _}, &1))

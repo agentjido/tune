@@ -66,6 +66,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         <.compare_form :if={@comparison} comparison={@comparison} />
         <p :if={@source_stop} class="alert alert-warning">Partial search · {@source_stop}. This comparison uses the best available result.</p>
         <.comparison_report :if={@run.mode == :compare && @run.result} report={@run.result} />
+        <.history :if={match?(%Tune.Result{history: [_ | _]}, @run.result)} result={@run.result} />
         <section :if={@view} class="card mb-6 border border-base-300 bg-base-100 shadow-sm">
           <div class="card-body gap-6">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -257,6 +258,32 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       </section>
       """
     end
+
+    defp history(assigns) do
+      ~H"""
+      <details class="mb-4 rounded-box border border-base-300 p-4">
+        <summary class="cursor-pointer font-semibold">Candidate history ({length(@result.history)})</summary>
+        <p :if={length(@result.history) > 50} class="mt-2 text-sm">Showing the last 50 candidates.</p>
+        <table class="table table-sm mt-2">
+          <thead><tr><th>Candidate</th><th>Selected score</th><th>Validation</th></tr></thead>
+          <tbody>
+            <tr :for={candidate <- Enum.take(@result.history, -50)}>
+              <td>
+                {candidate.id}
+                <span :if={@result.best && candidate.id == @result.best.id} class="badge badge-success">Best</span>
+              </td>
+              <td>{if candidate.evaluation, do: format_number(candidate.evaluation.selected_score), else: "—"}</td>
+              <td>{validation_status(candidate.evaluation)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </details>
+      """
+    end
+
+    defp validation_status(nil), do: "Unscored"
+    defp validation_status(%{eligible?: true, complete?: true}), do: "Eligible"
+    defp validation_status(_), do: "Ineligible"
 
     defp comparison_rows(report) do
       for id <- report.case_ids,
