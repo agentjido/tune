@@ -121,6 +121,11 @@ IO.inspect(artifact.provenance["models"])
   settings, the seed, dataset sizes and fingerprints, the best validation
   score, completion, the stop reason, and call and token totals.
 
+For a single selected score, `best` includes the name, raw mean and
+coverage. The selected score uses the search direction. For weighted
+selection, `components` gives each weight, direction, mean and coverage.
+Call counts use atom roles in Elixir and string keys in JSON.
+
 Provenance describes models only by name, adapter, and adapter options.
 Request options, API keys, functions, and response structs never enter it.
 

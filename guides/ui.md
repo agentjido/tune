@@ -177,10 +177,11 @@ one line of compact JSON; it is formatted here for reading:
   },
   "provenance": {
     "best": {
-      "coverage": null,
+      "coverage": 1.0,
       "eligible": true,
       "id": "1",
-      "mean": null,
+      "mean": 1.0,
+      "name": "correct",
       "selected_score": 1.0
     },
     "calls": {},

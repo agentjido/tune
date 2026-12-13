@@ -372,6 +372,7 @@ defmodule Tune.Evaluator do
       usage: usage,
       metadata: %{
         cases: total,
+        selector: selector,
         reported_cost: cost,
         limits:
           Map.drop(limits, [

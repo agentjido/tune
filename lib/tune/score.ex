@@ -178,12 +178,19 @@ defmodule Tune.Score do
     calls = Map.get(metadata, :calls, %{})
     judges = Map.get(metadata, :judge_calls, [])
 
-    is_map(calls) and not is_struct(calls) and
-      Enum.all?(calls, fn {_role, count} -> is_integer(count) and count >= 0 end) and
-      is_list(judges) and Enum.all?(judges, &valid_judge_call?/1)
+    valid_calls?(calls) and is_list(judges) and Enum.all?(judges, &valid_judge_call?/1)
   end
 
   defp valid_metadata?(_metadata), do: false
+
+  @doc false
+  def valid_calls?(calls) when is_map(calls) and not is_struct(calls) do
+    Enum.all?(calls, fn {role, count} ->
+      is_atom(role) and role not in [nil, true, false] and is_integer(count) and count >= 0
+    end)
+  end
+
+  def valid_calls?(_other), do: false
 
   defp valid_judge_call?(call) when is_map(call) and not is_struct(call) do
     usage = Map.get(call, :usage)
