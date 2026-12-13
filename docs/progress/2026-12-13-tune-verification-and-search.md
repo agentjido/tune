@@ -52,3 +52,24 @@ The [notebook](../../guides/api/verify-a-search.livemd) cells ran against
 the local test build. The example chose threshold 60 and rejected a reused
 input. LiveView render tests checked history and artifact changes. The full
 suite passed on Elixir 1.18.4 and 1.20.4. Unit coverage on 1.20.5 was 91.83%.
+
+## Final checks
+
+At b53fed7 a typed GEPA program also resumed with the same iteration
+history and managed call totals. The exported JSON omitted the checkpoint
+and test credential. A trace with copied history alone no longer counts
+as a current agent run.
+
+| Local check | Result |
+| --- | --- |
+| Elixir 1.18.4 with OTP 27.3.4.12, seed 42 | 415 tests passed. All 54 examples passed separately. |
+| Elixir 1.20.4 with OTP 29.1.2, seed 17 | 415 tests passed. All 54 examples passed separately. |
+| Unit coverage on 1.20.4, seed 42 | 299 unit tests passed, 91.82% library line coverage. |
+| Quality on 1.20.5 | Format, compilation with warnings as errors, strict Credo and Dialyzer passed. |
+| Documentation on 1.20.4 | ExDoc with warnings as errors and generated link checks passed. |
+| Dependency boundary | No change to declared dependencies or the lock. The production tree excludes Imp, Jido and Jidoka. |
+
+The local checks used scripted replies, synthetic traces and rendered
+LiveView output. They do not establish live model effectiveness, visual
+layout in a browser, crash recovery across VM restarts or compatibility
+with every ATIF producer.
