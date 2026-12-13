@@ -133,12 +133,12 @@ defmodule Tune.Optimizers.SIMBA do
           else
             {entry, ctx} = sample_program(config, state.pool, ctx)
             {outcome, ctx} = Context.run(ctx, entry.program, example.input, :target)
-            {value, ctx} = score(ctx, example, outcome)
+            {value, outcome, ctx} = score(ctx, example, outcome)
             {[%{entry: entry, outcome: outcome, score: value} | runs], ctx}
           end
         end)
 
-      case runs do
+      case Enum.reject(runs, &is_nil(&1.score)) do
         [] ->
           {acc, ctx}
 
@@ -164,12 +164,12 @@ defmodule Tune.Optimizers.SIMBA do
     {outcome, ctx} = Context.score(ctx, example, result)
 
     case outcome do
-      {:ok, %{score: score}} -> {score, ctx}
-      {:error, _} -> {ctx.failure_score || 0, ctx}
+      {:ok, %{score: score}} -> {score, {:ok, result}, ctx}
+      {:error, _} = error -> {ctx.failure_score, error, ctx}
     end
   end
 
-  defp score(ctx, _example, {:error, _}), do: {ctx.failure_score || 0, ctx}
+  defp score(ctx, _example, {:error, _} = error), do: {ctx.failure_score, error, ctx}
 
   defp mutate(config, buckets, all_buckets, state, ctx) do
     Enum.reduce(buckets, {[], state, ctx}, fn bucket, {created, state, ctx} ->
@@ -285,10 +285,8 @@ defmodule Tune.Optimizers.SIMBA do
       else
         {evaluation, ctx} = Context.evaluate(ctx, entry.program, batch)
 
-        if evaluation.complete? do
-          value =
-            evaluation.selected_score || Tune.Evaluation.mean(evaluation) || ctx.failure_score ||
-              0
+        if evaluation.eligible? do
+          value = evaluation.selected_score
 
           pool =
             Enum.map(state.pool, fn e ->
@@ -297,7 +295,7 @@ defmodule Tune.Optimizers.SIMBA do
 
           {%{state | pool: pool}, ctx}
         else
-          {state, ctx}
+          {%{state | pool: Enum.reject(state.pool, &(&1.id == entry.id))}, ctx}
         end
       end
     end)
@@ -332,10 +330,11 @@ defmodule Tune.Optimizers.SIMBA do
   end
 
   defp sample_program(config, pool, ctx) do
-    weights =
-      Enum.map(pool, fn entry ->
-        :math.exp(if(entry.scores == [], do: 0.0, else: mean(entry.scores)) / config.temperature)
-      end)
+    scores =
+      Enum.map(pool, fn entry -> if entry.scores == [], do: 0.0, else: mean(entry.scores) end)
+
+    maximum = Enum.max(scores)
+    weights = Enum.map(scores, &:math.exp((&1 - maximum) / config.temperature))
 
     {r, ctx} = Context.random(ctx)
     target = r * Enum.sum(weights)

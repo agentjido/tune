@@ -1,5 +1,7 @@
 # Tune development docs
 
+- [Tune hardening and evaluation plan](plans/2026-12-13-tune-hardening-and-evaluation.md)
+  proposes the fixes, Jidoka integration and evaluation checks in order.
 - [Roadmap ideas](plans/roadmap.md) records priorities, gaps, and open questions.
 - [Compare two Jido agent traces](jido-agent-eval.md) shows the host integration
   with the current Tune API.

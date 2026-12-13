@@ -10,6 +10,9 @@ defmodule Tune.Space.Integer do
   @type t :: %__MODULE__{min: integer(), max: integer(), step: pos_integer()}
 
   @spec new(integer(), integer(), integer()) :: {:ok, t()} | {:error, Exception.t()}
+  def new(first, last, step) when (last - first) * step < 0,
+    do: invalid("integer range is empty")
+
   def new(first, last, step) when step != 0 do
     min = min(first, last)
     max = max(first, last)

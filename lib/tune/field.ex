@@ -176,8 +176,10 @@ defmodule Tune.Field do
     end)
   end
 
-  defp check_type(%Zoi.Types.Map{key_type: %Zoi.Types.String{}, value_type: value_type}, path),
-    do: check_schema(value_type, "#{path}{}", false)
+  defp check_type(%Zoi.Types.Map{key_type: %Zoi.Types.String{} = key, value_type: value}, path) do
+    with :ok <- check_schema(key, "#{path}{key}", false),
+         do: check_schema(value, "#{path}{}", false)
+  end
 
   defp check_type(%Zoi.Types.Union{schemas: schemas}, path) do
     Enum.reduce_while(schemas, :ok, fn schema, :ok ->

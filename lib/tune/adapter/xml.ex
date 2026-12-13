@@ -5,7 +5,7 @@ defmodule Tune.Adapter.XML do
   Each field is wrapped in `<name>` and `</name>`. Values are rendered from the
   declared schema:
 
-    * strings, string enums, and string literals are raw, unescaped text
+    * text-only fields use raw text. Strings in mixed unions use JSON quotes
     * numbers, booleans, null, and non-string literals are JSON text
     * objects with declared keys are nested `<key>` elements in declared order
     * arrays are repeated `<item>` elements
@@ -117,7 +117,6 @@ defmodule Tune.Adapter.XML do
   defp render_structured(%Zoi.Types.Array{inner: inner}, value) when is_list(value),
     do: Enum.map_join(value, "\n", &element(@item, render_value(inner, &1)))
 
-  defp render_structured(_schema, value) when is_binary(value), do: value
   defp render_structured(_schema, value), do: JSON.encode!(value)
 
   defp non_null(%Zoi.Types.Union{schemas: schemas} = union, value) do
@@ -376,21 +375,7 @@ defmodule Tune.Adapter.XML do
   end
 
   defp parse_typed(%Zoi.Types.Array{inner: inner}, content, path, depth) do
-    with {:ok, children} <- children(content, [@item], path, [{@item, inner}]) do
-      children
-      |> Map.get(@item, [])
-      |> Enum.with_index()
-      |> Enum.reduce_while({:ok, []}, fn {child, index}, {:ok, acc} ->
-        case parse_value(inner, child, "#{path}[#{index}]", depth - 1) do
-          {:ok, value} -> {:cont, {:ok, [value | acc]}}
-          error -> {:halt, error}
-        end
-      end)
-      |> then(fn
-        {:ok, values} -> {:ok, Enum.reverse(values)}
-        error -> error
-      end)
-    end
+    parse_items(content, inner, path, depth, 0, [])
   end
 
   defp parse_typed(%Zoi.Types.Union{schemas: schemas}, content, path, depth) do
@@ -416,6 +401,23 @@ defmodule Tune.Adapter.XML do
       {:error, _} -> parse_error("#{path} is not valid JSON", path, content)
     end
   end
+
+  defp parse_items("", _inner, _path, _depth, _index, acc), do: {:ok, Enum.reverse(acc)}
+
+  defp parse_items("<item>" <> rest, inner, path, depth, index, acc) do
+    with {:ok, finish, next} <- close_of(rest, @item, 0, Field.text_valued?(inner)),
+         child = binary_part(rest, 0, finish),
+         {:ok, value} <- parse_value(inner, child, "#{path}[#{index}]", depth - 1) do
+      tail = binary_part(rest, next, byte_size(rest) - next)
+      parse_items(String.trim_leading(tail), inner, path, depth, index + 1, [value | acc])
+    else
+      :error -> parse_error("#{path}.item is not closed", path, rest)
+      error -> error
+    end
+  end
+
+  defp parse_items(content, _inner, path, _depth, _index, _acc),
+    do: parse_error("#{path} must contain only item elements", path, content)
 
   defp children(content, names, path, fields) do
     schemas = Map.new(fields)

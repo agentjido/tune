@@ -11,6 +11,19 @@ study =
 {:ok, %Tune.Comparison{challenger: %Tune.Evaluation{selected_score: 9.0}}} =
   Tune.compare(study, winner, split: :test)
 
+for {app, _, _} <- Application.loaded_applications() do
+  false = app in [:jido, :jidoka]
+end
+
+if System.get_env("TUNE_SMOKE_SOURCE") do
+  Code.require_file("../../examples/04_eval/04_07_agent_evidence/example.ex", __DIR__)
+  {:ok, report} = apply(Tune.Examples.AgentEvidence, :replay, [])
+  true = report.forward.passed
+  false = report.reverse.passed
+  1 = report.deleted.incomplete
+  true = report.guess.totals.calls == %{} and report.verified.totals.calls == %{}
+end
+
 case System.fetch_env!("TUNE_SMOKE_MODE") do
   "core" ->
     false = Code.ensure_loaded?(PhoenixPlayground)

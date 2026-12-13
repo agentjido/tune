@@ -154,4 +154,46 @@ defmodule Tune.EnsembleTest do
     assert evaluation.selected_score == 1.0
     assert evaluation.calls == %{target: 2}
   end
+
+  defmodule InvalidMember do
+    @behaviour Tune.Program
+    defstruct [:predictor]
+    @impl true
+    def signature(member), do: member.predictor.signature
+    @impl true
+    def parameters(member), do: %{"inner" => member.predictor}
+    @impl true
+    def put_parameters(member, %{"inner" => predictor}), do: %{member | predictor: predictor}
+    @impl true
+    def call(_, inputs, exec) do
+      with {:ok, _, exec} <- Tune.Execution.predict(exec, "inner", inputs) do
+        {:ok, %{"count" => "invalid"}, exec}
+      end
+    end
+  end
+
+  test "nested outputs must pass validation before a reducer can hide an error" do
+    {:ok, predictor} =
+      Predictor.new(signature: [inputs: [q: Zoi.string()], outputs: [count: Zoi.integer()]])
+
+    member = %InvalidMember{predictor: predictor}
+    stub = Transport.respond_with(fn _ -> Transport.chat(count: 1) end)
+    owner = self()
+
+    reducer = fn _ ->
+      send(owner, :reduced)
+      %{"count" => 1}
+    end
+
+    {:ok, ensemble} = Ensemble.new([member], reducer: reducer)
+
+    for {program, name} <- [{member, "inner"}, {ensemble, "m0.inner"}] do
+      assert {:error, %Error.Execution.Failed{cause: %Error.Output.Invalid{}, result: prediction}} =
+               Tune.Runtime.run(program, %{q: "?"}, model: config(stub))
+
+      assert prediction.calls == %{target: 1}
+      assert [%{name: ^name}] = prediction.steps
+      refute_received :reduced
+    end
+  end
 end

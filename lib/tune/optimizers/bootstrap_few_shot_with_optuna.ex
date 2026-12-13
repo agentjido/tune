@@ -107,25 +107,28 @@ defmodule Tune.Optimizers.BootstrapFewShotWithOptuna do
           {evaluation, ctx} = Context.evaluate_validation(ctx, candidate)
           {_id, ctx} = Context.consider(ctx, candidate, evaluation, %{choice: choice})
 
-          if evaluation.complete? do
-            score =
-              evaluation.selected_score || Tune.Evaluation.mean(evaluation) || ctx.failure_score ||
-                0
+          cond do
+            not evaluation.complete? ->
+              ctx
+              |> Context.stop(:budget_exhausted)
+              |> Context.note(:trials, Enum.reverse(observations))
 
-            trials(
-              config,
-              program,
-              sets,
-              tpe,
-              ctx,
-              [{choice, score} | observations],
-              Map.put(cache, choice, score),
-              left - 1
-            )
-          else
-            ctx
-            |> Context.stop(:budget_exhausted)
-            |> Context.note(:trials, Enum.reverse(observations))
+            not evaluation.eligible? ->
+              trials(config, program, sets, tpe, ctx, observations, cache, left - 1)
+
+            true ->
+              score = evaluation.selected_score
+
+              trials(
+                config,
+                program,
+                sets,
+                tpe,
+                ctx,
+                [{choice, score} | observations],
+                Map.put(cache, choice, score),
+                left - 1
+              )
           end
       end
     end

@@ -6,16 +6,18 @@ defmodule Tune.Artifact.Generic do
 
   @spec project(map()) :: {:ok, map()} | {:error, Exception.t()}
   def project(parameters) when is_map(parameters) do
-    parameters = Map.new(parameters, fn {name, value} -> {to_string(name), value} end)
-
-    if json_safe?(parameters),
-      do: {:ok, parameters},
-      else:
+    with true <- Enum.all?(Map.keys(parameters), &(is_atom(&1) or is_binary(&1))),
+         projected = Map.new(parameters, fn {name, value} -> {to_string(name), value} end),
+         true <- map_size(projected) == map_size(parameters) and json_safe?(projected) do
+      {:ok, projected}
+    else
+      false ->
         {:error,
          Error.Invalid.Option.exception(
            option: :artifact,
-           message: "parameters must be JSON data"
+           message: "parameters must be JSON data with unique UTF-8 keys"
          )}
+    end
   end
 
   @spec target_fingerprint(map()) :: String.t()
@@ -92,16 +94,22 @@ defmodule Tune.Artifact.Generic do
 
   defp value_contract(_value), do: "unsupported"
 
-  defp json_safe?(value) when is_map(value) and not is_struct(value),
-    do: Enum.all?(value, fn {key, item} -> is_binary(key) and json_safe?(item) end)
+  @doc false
+  def json_safe?(value) when is_map(value) and not is_struct(value),
+    do:
+      Enum.all?(value, fn {key, item} ->
+        is_binary(key) and String.valid?(key) and json_safe?(item)
+      end)
 
-  defp json_safe?(value) when is_list(value), do: Enum.all?(value, &json_safe?/1)
+  def json_safe?(value) when is_list(value), do: Enum.all?(value, &json_safe?/1)
 
-  defp json_safe?(value)
-       when is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value),
-       do: true
+  def json_safe?(value) when is_binary(value), do: String.valid?(value)
 
-  defp json_safe?(_value), do: false
+  def json_safe?(value)
+      when is_number(value) or is_boolean(value) or is_nil(value),
+      do: true
+
+  def json_safe?(_value), do: false
 
   defp invalid(message), do: {:error, Error.Invalid.Definition.exception(message: message)}
 end

@@ -23,6 +23,7 @@ defmodule Tune.Search.Program do
          {:ok, signature} <- Tune.Program.signature(program),
          {:ok, _parameters} <- Tune.Program.parameters(program),
          :ok <- check_start(study),
+         :ok <- check_cases(dataset_limits, requirements),
          {:ok, train} <- load_split(signature, tune.data, :train, requirements, dataset_limits),
          {train, duplicates} <- deduplicate_train(train),
          :ok <- report_split(tune.data, :train, train, limits),
@@ -76,6 +77,9 @@ defmodule Tune.Search.Program do
   rescue
     error in Error.Invalid.Dataset -> {:error, error}
   end
+
+  defp check_cases(%{cases: 0}, %{datasets: [_ | _]}), do: {:stopped, :case_limit}
+  defp check_cases(_limits, _requirements), do: :ok
 
   defp check_start(study) do
     case Study.limit_reason(study) do

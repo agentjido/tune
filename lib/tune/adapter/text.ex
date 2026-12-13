@@ -39,7 +39,10 @@ defmodule Tune.Adapter.Text do
   end
 
   @spec format_value(term(), Zoi.schema()) :: String.t()
-  def format_value(value, _schema) when is_binary(value), do: value
+  def format_value(value, schema) when is_binary(value) do
+    if Field.text_valued?(schema), do: value, else: JSON.encode!(value)
+  end
+
   def format_value(value, _schema), do: JSON.encode!(value)
 
   @spec type_label(Zoi.schema()) :: String.t()

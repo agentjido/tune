@@ -1,0 +1,62 @@
+{
+  "incomplete": 0,
+  "total": 1,
+  "missing": 0,
+  "pairs": [
+    {
+      "id": "T-1",
+      "status": "paired",
+      "group": "default",
+      "trial": 1,
+      "deltas": [
+        {
+          "left": 1,
+          "right": 1,
+          "delta": 0,
+          "metric": "answer",
+          "regressed": false
+        },
+        {
+          "left": 0.75,
+          "right": 1.0,
+          "delta": 0.25,
+          "metric": "attempts",
+          "regressed": false
+        },
+        {
+          "left": 0.0,
+          "right": 1.0,
+          "delta": 1.0,
+          "metric": "completed",
+          "regressed": false
+        }
+      ],
+      "left_turn": "01a270ab-c3a9-713e-ad71-f88ddc4e0a68",
+      "right_turn": "01a270ab-ceca-79bd-9485-04a375ebe607"
+    }
+  ],
+  "passed": true,
+  "metrics": {
+    "answer": {
+      "trials": 1,
+      "cases": 1,
+      "mean": 0.0,
+      "interval_95": null
+    },
+    "attempts": {
+      "trials": 1,
+      "cases": 1,
+      "mean": 0.25,
+      "interval_95": null
+    },
+    "completed": {
+      "trials": 1,
+      "cases": 1,
+      "mean": 1.0,
+      "interval_95": null
+    }
+  },
+  "coverage": 1.0,
+  "paired": 1,
+  "regressions": []
+}

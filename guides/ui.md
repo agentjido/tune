@@ -165,6 +165,10 @@ The row table shows that `t2` improved and `t1` and `t3` tied. Open
 
 ## Download the artifact
 
+When a limit stops a search early, the workbench shows **partial** and the
+stop reason. You can compare a partial winner. The comparison keeps a warning
+about the source search even if both evaluations finish.
+
 The completed search report has an **Artifact** section. Select **Download
 JSON** to save `<run id>.json`. The file holds the learned values, run
 provenance, and a fingerprint of the target it was tuned for. The download is
@@ -177,10 +181,11 @@ one line of compact JSON; it is formatted here for reading:
   },
   "provenance": {
     "best": {
-      "coverage": null,
+      "coverage": 1.0,
       "eligible": true,
       "id": "1",
-      "mean": null,
+      "mean": 1.0,
+      "name": "correct",
       "selected_score": 1.0
     },
     "calls": {},

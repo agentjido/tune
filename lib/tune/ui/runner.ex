@@ -32,7 +32,7 @@ defmodule Tune.UI.Runner do
   end
 
   def latest_search(study_id) do
-    Enum.find(Store.list_runs(), &completed_search?(&1, study_id))
+    Enum.find(Store.list_runs(), &comparable_search?(&1, study_id))
   end
 
   @spec cancel(String.t()) :: :ok
@@ -67,18 +67,18 @@ defmodule Tune.UI.Runner do
   defp search_run(study_id, run_id) do
     run = if run_id, do: Store.get_run(run_id), else: latest_search(study_id)
 
-    if completed_search?(run, study_id),
+    if comparable_search?(run, study_id),
       do: {:ok, run},
       else: invalid("complete a search before comparison")
   end
 
-  defp completed_search?(
-         %{study_id: id, mode: :tune, status: :completed, result: %Tune.Result{}},
+  defp comparable_search?(
+         %{study_id: id, mode: :tune, status: status, result: %Tune.Result{}},
          id
        ),
-       do: true
+       do: status in [:completed, :partial]
 
-  defp completed_search?(_run, _id), do: false
+  defp comparable_search?(_run, _id), do: false
 
   defp invalid(message), do: {:error, Tune.Error.Invalid.Definition.exception(message: message)}
 
@@ -185,5 +185,6 @@ defmodule Tune.UI.Runner do
   defp status(%{stop_reason: :cancelled}), do: :cancelled
   defp status(%{baseline: %{stop_reason: :cancelled}}), do: :cancelled
   defp status(%{challenger: %{stop_reason: :cancelled}}), do: :cancelled
+  defp status(%{complete?: false}), do: :partial
   defp status(_result), do: :completed
 end

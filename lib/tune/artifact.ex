@@ -25,7 +25,8 @@ defmodule Tune.Artifact do
           provenance: map()
         }
 
-  @version 1
+  @program_version 2
+  @generic_version 1
   @keys ["version", "target_fingerprint", "parameters", "provenance"]
   @max_bytes 5_000_000
   @max_entries 1_000
@@ -55,10 +56,16 @@ defmodule Tune.Artifact do
 
   @doc false
   @spec from_result(Result.t()) :: {:ok, t()} | {:error, Exception.t()}
-  def from_result(%Result{metadata: %{strategy: :genetic, genome?: true}} = result) do
+  def from_result(%Result{} = result) do
+    with :ok <- check(Tune.Score.valid_calls?(result.calls), "invalid call roles or counts") do
+      project_result(result)
+    end
+  end
+
+  defp project_result(%Result{metadata: %{strategy: :genetic, genome?: true}} = result) do
     with {:ok, parameters} <- Generic.project(result.parameters) do
       new(%{
-        version: @version,
+        version: @generic_version,
         target_fingerprint: Generic.genome_fingerprint(result.value),
         parameters: parameters,
         provenance: provenance(result, "genome")
@@ -66,11 +73,11 @@ defmodule Tune.Artifact do
     end
   end
 
-  def from_result(%Result{metadata: %{strategy: strategy}} = result)
-      when strategy in [:genetic, :grid] do
+  defp project_result(%Result{metadata: %{strategy: strategy}} = result)
+       when strategy in [:genetic, :grid] do
     with {:ok, parameters} <- Generic.project(result.parameters) do
       new(%{
-        version: @version,
+        version: @generic_version,
         target_fingerprint: Generic.target_fingerprint(parameters),
         parameters: parameters,
         provenance: provenance(result, "generic")
@@ -78,11 +85,11 @@ defmodule Tune.Artifact do
     end
   end
 
-  def from_result(%Result{} = result) do
+  defp project_result(%Result{} = result) do
     with {:ok, parameters} <- Program.project(result.value),
          {:ok, fingerprint} <- Program.target_fingerprint(result.value) do
       new(%{
-        version: @version,
+        version: @program_version,
         target_fingerprint: fingerprint,
         parameters: parameters,
         provenance: provenance(result, "program")
@@ -137,21 +144,24 @@ defmodule Tune.Artifact do
   end
 
   defp apply_program(artifact, fresh_target) do
-    with {:ok, fingerprint} <- Program.target_fingerprint(fresh_target),
-         true <- fingerprint == artifact.target_fingerprint,
-         {:ok, updated} <- Program.apply_validated(fresh_target, artifact.parameters) do
-      {:ok, updated}
-    else
-      false -> invalid("artifact was learned for a different program contract")
-      error -> error
-    end
+    Program.apply_validated(
+      fresh_target,
+      artifact.parameters,
+      artifact.target_fingerprint,
+      artifact.version
+    )
   end
 
   defp validate_artifact(value) do
     with {:ok, artifact} <- Input.definition(@schema, value, "invalid Tune artifact"),
          :ok <- validate_version(artifact),
          :ok <- validate_provenance(artifact.provenance),
-         :ok <- validate_parameters(artifact) do
+         :ok <- validate_parameters(artifact),
+         :ok <-
+           check(
+             Generic.json_safe?(to_data(artifact)),
+             "artifact must contain valid UTF-8 JSON data"
+           ) do
       {:ok, artifact}
     end
   end
@@ -170,7 +180,13 @@ defmodule Tune.Artifact do
 
   defp validate_parameters(_artifact), do: invalid("artifact provenance needs a known kind")
 
-  defp validate_version(%__MODULE__{version: @version}), do: :ok
+  defp validate_version(%__MODULE__{version: @generic_version}), do: :ok
+
+  defp validate_version(%__MODULE__{
+         version: @program_version,
+         provenance: %{"kind" => "program"}
+       }),
+       do: :ok
 
   defp validate_version(%__MODULE__{version: version}),
     do: invalid("unsupported version #{inspect(version)}")
@@ -217,32 +233,62 @@ defmodule Tune.Artifact do
     metadata = result.metadata
     notes = Map.get(metadata, :notes, %{})
     datasets = Map.get(metadata, :datasets, %{})
-    best = result.best
-    evaluation = best && best.evaluation
-    summary = evaluation && Tune.Evaluation.summary(evaluation, :objective)
+    settings = Map.get(metadata, :settings, Map.get(notes, :settings, %{}))
 
     %{
       "kind" => kind,
       "source" => "Tune.tune/1",
       "models" => Map.get(metadata, :models, %{}),
       "optimizer" => inspect(metadata[:strategy]),
-      "settings" => Map.get(notes, :settings, %{}),
+      "settings" => Map.new(settings, fn {key, value} -> {to_string(key), value} end),
       "seed" => metadata[:seed],
       "datasets" => Map.new(datasets, fn {key, value} -> {to_string(key), value} end),
-      "best" =>
-        best &&
-          %{
-            "id" => best.id,
-            "selected_score" => evaluation.selected_score,
-            "mean" => summary && summary.mean,
-            "coverage" => summary && summary.coverage,
-            "eligible" => evaluation.eligible?
-          },
+      "best" => best_evidence(result.best),
       "complete" => result.complete?,
       "stop_reason" => to_string(result.stop_reason),
       "calls" => Map.new(result.calls, fn {role, count} -> {to_string(role), count} end),
       "usage" => Map.new(result.usage, fn {key, value} -> {to_string(key), value} end)
     }
+  end
+
+  defp best_evidence(nil), do: nil
+
+  defp best_evidence(%{id: id, evaluation: evaluation}) do
+    base = %{
+      "id" => id,
+      "selected_score" => evaluation.selected_score,
+      "eligible" => evaluation.eligible?
+    }
+
+    case Map.get(evaluation.metadata, :selector, {:score, :objective}) do
+      {:score, name} ->
+        summary = Tune.Evaluation.summary(evaluation, name)
+
+        Map.merge(base, %{
+          "name" => Atom.to_string(name),
+          "mean" => summary && summary.mean,
+          "coverage" => summary && summary.coverage
+        })
+
+      {:weighted, weights} ->
+        components =
+          Map.new(weights, fn {name, weight} ->
+            summary = Tune.Evaluation.summary(evaluation, name)
+
+            {Atom.to_string(name),
+             %{
+               "weight" => weight,
+               "mean" => summary.mean,
+               "coverage" => summary.coverage,
+               "direction" => Atom.to_string(summary.direction)
+             }}
+          end)
+
+        Map.put(base, "components", components)
+
+      nil ->
+        base
+    end
   end
 
   defp check(true, _message), do: :ok

@@ -70,6 +70,7 @@ defmodule Tune.WorkbenchFlowsTest do
         |> Tune.score(:value, & &1)
         |> Tune.vary(weight: 1..3)
         |> Tune.search(:grid)
+        |> Tune.limit(evaluations: Map.get(config, "evaluations", 3))
 
       {:ok, pipeline}
     end
@@ -318,6 +319,30 @@ defmodule Tune.WorkbenchFlowsTest do
     refute render(RunReport, refreshed) =~ ~s(phx-click="cancel")
   end
 
+  test "partial searches show the stop reason and remain available for comparison" do
+    study = offline_study(%{"evaluations" => 2}, %{validation: [1], test: [2]})
+    assert {:ok, run} = Runner.start(study, :tune)
+
+    assert %{status: :partial, result: %{complete?: false, stop_reason: :evaluation_limit}} =
+             finished(run.id)
+
+    assert Runner.latest_search(study.id).id == run.id
+
+    for html <- [
+          render(Dashboard, mount(Dashboard)),
+          render(StudyLive.Show, mount(StudyLive.Show, study.id)),
+          render(RunReport, mount(RunReport, run.id)),
+          render(StudyLive.Run, mount(StudyLive.Run, study.id))
+        ] do
+      assert String.downcase(html) =~ "partial"
+      assert html =~ "evaluation_limit"
+    end
+
+    assert {:ok, comparison} = Runner.start(study, :compare, from: run.id, split: :test)
+    assert finished(comparison.id).status == :completed
+    assert render(RunReport, mount(RunReport, comparison.id)) =~ "Partial search"
+  end
+
   test "failed searches keep candidate evidence and cannot be used for comparison" do
     study = offline_study(%{"failed_rows" => true}, %{validation: [1], test: [2]})
     assert {:ok, run} = Runner.start(study, :tune)
@@ -447,7 +472,7 @@ defmodule Tune.WorkbenchFlowsTest do
 
   defp finished(id, remaining) do
     case Store.get_run(id) do
-      %{status: status} = run when status in [:completed, :failed, :cancelled] ->
+      %{status: status} = run when status in [:completed, :partial, :failed, :cancelled] ->
         run
 
       _ ->

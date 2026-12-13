@@ -389,4 +389,23 @@ defmodule Tune.EvaluationTest do
     assert eval.complete?
     refute eval.eligible?
   end
+
+  test "cancellation checks that raise cannot leak linked supervisors" do
+    {:links, original} = Process.info(self(), :links)
+
+    for _ <- 1..3 do
+      calls = :counters.new(1, [])
+
+      cancel = fn ->
+        :counters.add(calls, 1, 1)
+        if :counters.get(calls, 1) == 2, do: raise("cancel failed"), else: false
+      end
+
+      study = Tune.replay([%{input: 1, output: 1}], cancel: cancel) |> Tune.score(:ok, & &1)
+      assert_raise RuntimeError, "cancel failed", fn -> Tune.evaluate(study) end
+    end
+
+    {:links, remaining} = Process.info(self(), :links)
+    assert remaining -- original == []
+  end
 end

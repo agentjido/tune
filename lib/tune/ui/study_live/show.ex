@@ -75,7 +75,10 @@ if Code.ensure_loaded?(PhoenixPlayground) do
             {Enum.map_join(@run.evidence.splits, ", ", &(&1 |> to_string() |> String.capitalize()))}
           </span>
         </span>
-        <span class="badge badge-outline">{String.capitalize(to_string(@run.status))}</span>
+        <span class="badge badge-outline">
+          {String.capitalize(to_string(@run.status))}
+          <span :if={@run.status == :partial}> · {Tune.UI.Run.partial_reason(@run)}</span>
+        </span>
       </a>
       """
     end

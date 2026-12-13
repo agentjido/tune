@@ -93,20 +93,31 @@ defmodule Tune.Score do
        Error.Execution.Callback.exception(
          message: "the score raised: #{Exception.message(error)}",
          value: error
-       ), %{}}
+       ), lost_evidence(score, tune_case)}
   catch
     kind, reason ->
       {:error,
        Error.Execution.Callback.exception(
          message: "the score exited: #{inspect({kind, reason})}",
          value: reason
-       ), %{}}
+       ), lost_evidence(score, tune_case)}
+  end
+
+  defp lost_evidence(score, tune_case) do
+    allowance = tune_case.metadata[:model_call_allowance]
+
+    if is_integer(allowance) and model_calls?(score) do
+      %{calls: %{judge: allowance}, calls_upper_bound?: true}
+    else
+      %{}
+    end
   end
 
   @doc false
   @spec model_calls?(t()) :: boolean()
   def model_calls?(%__MODULE__{metric: metric}) do
-    is_struct(metric) and function_exported?(metric.__struct__, :model_calls?, 1) and
+    is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+      function_exported?(metric.__struct__, :model_calls?, 1) and
       metric.__struct__.model_calls?(metric)
   end
 
@@ -120,7 +131,8 @@ defmodule Tune.Score do
 
   defp invoke(metric, tune_case, output, argument) do
     cond do
-      is_struct(metric) and function_exported?(metric.__struct__, :score, 3) ->
+      is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+          function_exported?(metric.__struct__, :score, 3) ->
         metric.__struct__.score(metric, tune_case, output)
 
       is_function(metric, 2) ->
@@ -129,7 +141,7 @@ defmodule Tune.Score do
       is_function(metric, 1) ->
         metric.(output)
 
-      is_atom(metric) and function_exported?(metric, :score, 2) ->
+      is_atom(metric) and Code.ensure_loaded?(metric) and function_exported?(metric, :score, 2) ->
         metric.score(tune_case, argument)
 
       true ->
@@ -168,12 +180,19 @@ defmodule Tune.Score do
     calls = Map.get(metadata, :calls, %{})
     judges = Map.get(metadata, :judge_calls, [])
 
-    is_map(calls) and not is_struct(calls) and
-      Enum.all?(calls, fn {_role, count} -> is_integer(count) and count >= 0 end) and
-      is_list(judges) and Enum.all?(judges, &valid_judge_call?/1)
+    valid_calls?(calls) and is_list(judges) and Enum.all?(judges, &valid_judge_call?/1)
   end
 
   defp valid_metadata?(_metadata), do: false
+
+  @doc false
+  def valid_calls?(calls) when is_map(calls) and not is_struct(calls) do
+    Enum.all?(calls, fn {role, count} ->
+      is_atom(role) and role not in [nil, true, false] and is_integer(count) and count >= 0
+    end)
+  end
+
+  def valid_calls?(_other), do: false
 
   defp valid_judge_call?(call) when is_map(call) and not is_struct(call) do
     usage = Map.get(call, :usage)
@@ -187,6 +206,7 @@ defmodule Tune.Score do
 
   defp supported?(metric) do
     is_function(metric) or is_atom(metric) or
-      (is_struct(metric) and function_exported?(metric.__struct__, :score, 3))
+      (is_struct(metric) and Code.ensure_loaded?(metric.__struct__) and
+         function_exported?(metric.__struct__, :score, 3))
   end
 end

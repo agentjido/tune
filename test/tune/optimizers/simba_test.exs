@@ -151,4 +151,71 @@ defmodule Tune.Optimizers.SIMBATest do
     assert a == b
     assert ra.metadata.notes.steps == rb.metadata.notes.steps
   end
+
+  test "failed scores cannot teach a cheaper demonstration" do
+    for selector <- [:cost, [weighted: [cost: 1, quality: 1]]] do
+      stub =
+        Transport.respond_with(fn body ->
+          cond do
+            demo?(body) -> Transport.chat(label: "cheap")
+            Transport.last_user_text(body) =~ "invalid" -> Transport.chat(label: "invalid")
+            true -> Transport.chat(label: "expensive")
+          end
+        end)
+
+      score = fn
+        %{"label" => "invalid"} -> {:error, :unusable}
+        %{"label" => "cheap"} -> 1
+        _ -> 10
+      end
+
+      assert {:ok, result} =
+               classifier()
+               |> Tune.new(model: config(stub), proposal: config(proposal()))
+               |> Tune.data(train: rows(["invalid", "valid"]), validation: rows(["held out"]))
+               |> Tune.score(:cost, score, direction: :minimize, range: {0, 10}, failure_score: 0)
+               |> Tune.score(:quality, fn _ -> 1 end, range: {0, 1})
+               |> Tune.select(selector)
+               |> Tune.search(SIMBA,
+                 bsz: 2,
+                 num_candidates: 2,
+                 max_steps: 1,
+                 strategies: [:append_a_demo]
+               )
+               |> Tune.limit(model_calls: 40)
+               |> Tune.tune()
+
+      assert Enum.all?(result.history, fn c ->
+               Enum.all?(c.value.demos, &(&1.outputs["label"] != "invalid"))
+             end)
+
+      assert result.value.demos == []
+    end
+  end
+
+  test "softmax remains stable at low temperatures and high scores" do
+    for {temperature, reward} <- [{0.001, 1}, {0.2, 200}] do
+      target =
+        Transport.respond_with(fn body ->
+          yes = demo?(body) or Transport.last_user_text(body) =~ "easy"
+          Transport.chat(label: if(yes, do: "billing", else: "bug"))
+        end)
+
+      assert {:ok, best, report} =
+               Tune.TestSupport.Search.run(classifier(),
+                 search:
+                   {SIMBA,
+                    temperature: temperature, bsz: 2, max_steps: 2, strategies: [:append_a_demo]},
+                 train: rows(["easy", "hard"]),
+                 validation: rows(["unknown"]),
+                 model: config(target),
+                 proposal: config(proposal()),
+                 model_calls: 100,
+                 metric: fn _, output -> if output["label"] == "billing", do: reward, else: 0 end
+               )
+
+      assert best.demos != []
+      assert report.best.evaluation.selected_score == reward
+    end
+  end
 end

@@ -100,4 +100,140 @@ defmodule Tune.JudgeScoresTest do
     assert {:error, %Tune.Error.Invalid.Option{option: :model_calls}} = Tune.tune(pipeline)
     assert Transport.requests(stub) == []
   end
+
+  test "malformed retrieval evidence cannot consume an unrecorded judge call" do
+    stub = Transport.respond_with(fn _ -> {:tool, ~s({"statements":[]})} end)
+    {:ok, faith} = Faithfulness.new(judge_options(stub))
+    {:ok, precision} = ContextPrecision.new(judge_options(stub))
+
+    for metric <- [faith, precision], bad <- [%{"text" => "Paris"}, "", <<255>>, nil] do
+      row = %{
+        input: %{retrieved_contexts: ["France", bad], user_input: "Where?"},
+        expected: "Paris",
+        output: "France"
+      }
+
+      assert {:ok, result} =
+               List.duplicate(row, 4)
+               |> Tune.replay()
+               |> Tune.score(:quality, metric)
+               |> Tune.limit(model_calls: 2)
+               |> Tune.evaluate()
+
+      assert result.calls == %{}
+      assert length(result.observations) == 4
+      assert Enum.all?(result.observations, &match?(%Tune.Error.Invalid.Input{}, &1.error))
+      assert Transport.requests(stub) == []
+    end
+  end
+
+  test "a failed or unaffordable support check preserves the extraction call" do
+    for cap <- [1, 2] do
+      stub =
+        Transport.script([
+          {:tool, ~s({"statements":[]})},
+          {:http_error, 422, %{"error" => %{"message" => "bad reply"}}}
+        ])
+
+      {:ok, score} = Faithfulness.new(judge_options(stub))
+
+      assert {:ok, result} =
+               Tune.replay([%{input: %{retrieved_contexts: ["Paris"]}, output: "France"}])
+               |> Tune.score(:quality, score)
+               |> Tune.limit(model_calls: cap)
+               |> Tune.evaluate()
+
+      assert result.calls == %{judge: cap}
+      assert length(Transport.requests(stub)) == cap
+      assert [%{score_errors: %{quality: _}}] = result.observations
+      refute result.eligible?
+    end
+  end
+
+  test "a global shortage cannot award a winner through the failure penalty" do
+    for cap <- 1..4, extra <- [[], [row_calls: 3, concurrency: 2]] do
+      stub = Transport.respond_with(fn _ -> {:tool, ~s({"relevant":true,"reasoning":"yes"})} end)
+      {:ok, score} = ContextPrecision.new(judge_options(stub))
+
+      row = %{
+        input: %{user_input: "Where?", retrieved_contexts: ["Paris", "France"]},
+        expected: "Paris"
+      }
+
+      outcome =
+        Tune.new(%{n: 0}, run: fn _, _ -> "answer" end)
+        |> Tune.data(validation: [row])
+        |> Tune.score(:quality, score, failure_score: 0)
+        |> Tune.vary(n: 1..2)
+        |> Tune.search(:grid)
+        |> Tune.limit([model_calls: cap, evaluations: 2] ++ extra)
+        |> Tune.tune()
+
+      result =
+        case outcome do
+          {:error, %{report: report}} when cap == 1 -> report
+          {:ok, result} when cap > 1 -> result
+        end
+
+      assert result.complete? == (cap == 4)
+      assert Enum.count(result.history, & &1.evaluation.eligible?) == div(cap, 2)
+      assert is_nil(result.best) == (cap == 1)
+      assert Map.get(result.calls, :judge, 0) == 2 * div(cap, 2)
+      assert length(Transport.requests(stub)) == 2 * div(cap, 2)
+    end
+  end
+
+  test "a full per-row allowance can still produce an explicit penalty" do
+    stub = Transport.script([])
+    {:ok, score} = ContextPrecision.new(judge_options(stub))
+
+    row = %{
+      input: %{user_input: "Where?", retrieved_contexts: ["Paris", "France"]},
+      expected: "Paris",
+      output: "Paris"
+    }
+
+    assert {:ok, result} =
+             Tune.replay([row])
+             |> Tune.score(:quality, score, failure_score: 0)
+             |> Tune.limit(model_calls: 2, row_calls: 1)
+             |> Tune.evaluate()
+
+    assert result.complete? and result.eligible?
+    assert result.selected_score == 0
+    assert Transport.requests(stub) == []
+  end
+
+  defmodule BrokenJudge do
+    @behaviour Tune.Score
+    defstruct [:owner]
+
+    @impl true
+    def model_calls?(_), do: true
+
+    @impl true
+    def score(%{owner: owner}, row, _) do
+      send(owner, {:dispatched, row.id})
+      raise "lost evidence"
+    end
+  end
+
+  test "lost evidence from a model score reserves the remaining allowance and stops" do
+    judge = %BrokenJudge{owner: self()}
+    rows = for id <- ["a", "b"], do: %{id: id, input: "question", output: "answer"}
+
+    assert {:ok, result} =
+             Tune.replay(rows)
+             |> Tune.score(:first, judge, failure_score: 0)
+             |> Tune.score(:second, judge)
+             |> Tune.limit(model_calls: 3)
+             |> Tune.evaluate()
+
+    assert result.stop_reason == :lost_accounting
+    assert result.calls == %{judge: 3}
+    assert hd(result.observations).metadata.calls_upper_bound?
+    refute result.eligible?
+    assert_received {:dispatched, "a"}
+    refute_received {:dispatched, _}
+  end
 end

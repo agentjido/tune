@@ -14,6 +14,10 @@ defmodule Tune.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
+      test_coverage: [
+        ignore_modules: [~r/^Tune\.(Examples|TestSupport)\./],
+        summary: [threshold: 90]
+      ],
       aliases: aliases(),
       dialyzer: [plt_add_apps: [:mix], exclude_paths: ["test/support"]],
       name: "Tune",
@@ -83,11 +87,13 @@ defmodule Tune.MixProject do
        ]},
       {"Evaluation",
        [
+         {"Score Reference", "guides/score_reference.md"},
          {"Replay JSONL", "guides/examples/replay-jsonl.livemd"},
          {"Score Retrieval", "guides/examples/score-retrieval.livemd"}
        ]},
       {"Agentic Eval Suites",
        [
+         {"Agent Evaluation and ExUnit", "guides/agent_evaluation.md"},
          {"Build an Eval Suite", "guides/examples/build-an-eval-suite.livemd"},
          {"Score Tool Calls", "guides/examples/score-tool-calls.livemd"},
          {"Score Transcripts", "guides/examples/score-transcripts.livemd"},

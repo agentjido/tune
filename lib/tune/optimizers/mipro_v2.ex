@@ -165,28 +165,32 @@ defmodule Tune.Optimizers.MIPROv2 do
       {batch, ctx} = Context.sample(ctx, ctx.train, config.minibatch_size)
       {evaluation, ctx} = Context.evaluate(ctx, build.(choice), batch)
 
-      if evaluation.complete? do
-        score =
-          evaluation.selected_score || Tune.Evaluation.mean(evaluation) || ctx.failure_score || 0
+      cond do
+        not evaluation.complete? ->
+          {state, ctx}
 
-        state = %{
-          state
-          | observations: [{choice, score} | state.observations],
-            minibatch: Map.update(state.minibatch, choice, [score], &[score | &1]),
-            trials: [
-              %{trial: trial, choice: choice, minibatch: Enum.map(batch, & &1.id), score: score}
-              | state.trials
-            ]
-        }
+        not evaluation.eligible? ->
+          trials(config, tpe, build, state, ctx, trial + 1)
 
-        {state, ctx} =
-          if rem(trial, config.minibatch_full_eval_steps) == 0,
-            do: promote(build, state, ctx),
-            else: {state, ctx}
+        true ->
+          score = evaluation.selected_score
 
-        trials(config, tpe, build, state, ctx, trial + 1)
-      else
-        {state, ctx}
+          state = %{
+            state
+            | observations: [{choice, score} | state.observations],
+              minibatch: Map.update(state.minibatch, choice, [score], &[score | &1]),
+              trials: [
+                %{trial: trial, choice: choice, minibatch: Enum.map(batch, & &1.id), score: score}
+                | state.trials
+              ]
+          }
+
+          {state, ctx} =
+            if rem(trial, config.minibatch_full_eval_steps) == 0,
+              do: promote(build, state, ctx),
+              else: {state, ctx}
+
+          trials(config, tpe, build, state, ctx, trial + 1)
       end
     end
   end

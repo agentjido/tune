@@ -64,12 +64,12 @@ defmodule Tune.Program do
   end
 
   @doc false
-  @spec invoke(t(), map(), Execution.t()) ::
+  @spec invoke(t(), Signature.t(), map(), Execution.t()) ::
           {:ok, map(), Execution.t()} | {:error, term(), Execution.t()}
-  def invoke(program, inputs, %Execution{journal: journal} = execution) do
+  def invoke(program, signature, inputs, %Execution{journal: journal} = execution) do
     case call(program, inputs, execution) do
       {:ok, output, %Execution{journal: ^journal} = updated} when is_map(output) ->
-        {:ok, output, updated}
+        validate_output(signature, output, updated)
 
       {:error, error, %Execution{journal: ^journal} = updated} ->
         {:error, error, updated}
@@ -86,6 +86,23 @@ defmodule Tune.Program do
     error -> {:error, error, execution}
   catch
     kind, reason -> {:error, {kind, reason}, execution}
+  end
+
+  defp validate_output(signature, output, execution) do
+    case Signature.validate_outputs(signature, output) do
+      {:ok, values} ->
+        {:ok, values, execution}
+
+      {:error, errors} ->
+        error =
+          Error.Output.Invalid.exception(
+            message: Signature.format_errors("invalid program output", errors),
+            errors: errors,
+            value: output
+          )
+
+        {:error, error, execution}
+    end
   end
 
   defp call(%Predictor{}, inputs, execution), do: Execution.predict(execution, @root, inputs)

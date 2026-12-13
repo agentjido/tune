@@ -121,7 +121,10 @@ defmodule Tune.Optimizers.Reflective do
     state = put_in(state.next_component[parent.id], index + 1)
     {batch, state} = minibatch(config, state)
     {traces, ctx} = traces(parent.program, batch, ctx)
-    parent_total = Enum.sum(Enum.map(traces, & &1.score))
+
+    parent_total =
+      if Enum.all?(traces, &is_number(&1.score)), do: Enum.sum(Enum.map(traces, & &1.score))
+
     {text, ctx} = component.propose.(ctx, component.get.(parent.program), render(traces))
 
     with text when is_binary(text) <- text,
@@ -129,9 +132,12 @@ defmodule Tune.Optimizers.Reflective do
          {:ok, child} <- component.put.(parent.program, text),
          false <- Context.exhausted?(ctx) do
       {mini, ctx} = Context.evaluate(ctx, child, batch)
-      child_total = minibatch_total(mini, ctx)
 
-      if mini.complete? and child_total > parent_total and not Context.exhausted?(ctx) do
+      child_total =
+        if mini.eligible?, do: Enum.sum(Enum.map(mini.observations, & &1.metadata.selected_score))
+
+      if mini.eligible? and (is_nil(parent_total) or child_total > parent_total) and
+           not Context.exhausted?(ctx) do
         {evaluation, ctx} = Context.evaluate_validation(ctx, child)
 
         {state, ctx} =
@@ -146,7 +152,7 @@ defmodule Tune.Optimizers.Reflective do
            :reflect,
            parent.id,
            component.name,
-           true,
+           evaluation.eligible?,
            child_total,
            parent_total
          ), ctx}
@@ -172,7 +178,7 @@ defmodule Tune.Optimizers.Reflective do
   defp admit(child, evaluation, parents, components, state, ctx, meta) do
     {id, ctx} = Context.consider(ctx, child, evaluation, Map.put(meta, :parents, parents))
 
-    if evaluation.complete? do
+    if evaluation.eligible? do
       ancestry = Enum.uniq(parents ++ Enum.flat_map(parents, &Map.get(state.ancestry, &1, [])))
 
       state = %{
@@ -199,15 +205,6 @@ defmodule Tune.Optimizers.Reflective do
     }
 
     %{state | log: [record | state.log]}
-  end
-
-  defp minibatch_total(%Evaluation{} = evaluation, _ctx) do
-    Enum.sum(
-      Enum.map(evaluation.observations, fn
-        %{status: :ok, metadata: %{selected_score: score}} -> score
-        %{metadata: metadata} -> Map.get(metadata, :selected_score, 0)
-      end)
-    )
   end
 
   @doc false
@@ -244,7 +241,7 @@ defmodule Tune.Optimizers.Reflective do
     %{
       example: example,
       result: result,
-      score: ctx.failure_score || 0,
+      score: ctx.failure_score,
       feedback: nil,
       error: error
     }
@@ -377,7 +374,7 @@ defmodule Tune.Optimizers.Reflective do
               kind: :merge,
               parents: [a.id, b.id],
               ancestor: ancestor.id,
-              accepted?: evaluation.complete?
+              accepted?: evaluation.eligible?
             }
 
             {:ok, %{state | log: [record | state.log]}, ctx}

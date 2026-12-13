@@ -45,24 +45,58 @@ defmodule Tune.Artifact.Program do
   @spec target_fingerprint(Tune.Program.t()) :: {:ok, String.t()} | {:error, Exception.t()}
   def target_fingerprint(program) do
     with {:ok, parameters} <- Tune.Program.parameters(program) do
-      contract =
-        Map.new(parameters, fn {name, value} ->
-          {name, %{"kind" => kind(value), "fingerprint" => fingerprint(value)}}
-        end)
-
-      {:ok, hash(contract)}
+      {:ok, contract_hash(parameters, 2)}
     end
   end
 
-  @spec apply_validated(Tune.Program.t(), map()) ::
+  defp contract_hash(parameters, version) do
+    parameters
+    |> Map.new(fn {name, value} ->
+      {name, %{"kind" => kind(value), "fingerprint" => fingerprint(value, version)}}
+    end)
+    |> hash()
+  end
+
+  @spec apply_validated(Tune.Program.t(), map(), String.t(), 1 | 2) ::
           {:ok, Tune.Program.t()} | {:error, Exception.t()}
-  def apply_validated(program, entries) do
+  def apply_validated(program, entries, target, version) do
     with {:ok, parameters} <- Tune.Program.parameters(program),
          :ok <- same_names(parameters, entries),
-         {:ok, updates} <- updates(parameters, entries) do
+         :ok <- compatible_version(parameters, version),
+         true <- contract_hash(parameters, version) == target,
+         {:ok, updates} <- updates(parameters, entries, version) do
       Tune.Program.replace_parameters(program, updates)
+    else
+      false -> invalid("artifact was learned for a different program contract")
+      error -> error
     end
   end
+
+  defp compatible_version(_parameters, 2), do: :ok
+
+  defp compatible_version(parameters, 1) do
+    if Enum.any?(Map.values(parameters), &ambiguous?/1) do
+      invalid(
+        "ambiguous version 1 schema. Restore the trusted original program and re-export it with Tune.dump/1"
+      )
+    else
+      :ok
+    end
+  end
+
+  defp ambiguous?(%Predictor{signature: signature}),
+    do: Enum.any?(signature.inputs ++ signature.outputs, &ambiguous?(&1.schema))
+
+  defp ambiguous?(%Parameter{schema: schema}), do: ambiguous?(schema)
+  defp ambiguous?(%type{}) when type in [Zoi.Types.Float, Zoi.Types.Number], do: true
+  defp ambiguous?(%Zoi.Types.Map{fields: nil}), do: true
+
+  defp ambiguous?(%Zoi.Types.Map{fields: fields, unrecognized_keys: mode}),
+    do: mode != :error or Enum.any?(fields, fn {_, child} -> ambiguous?(child) end)
+
+  defp ambiguous?(%Zoi.Types.Union{schemas: schemas}), do: Enum.any?(schemas, &ambiguous?/1)
+  defp ambiguous?(%Zoi.Types.Array{inner: child}), do: ambiguous?(child)
+  defp ambiguous?(_schema), do: false
 
   @spec validate_entries(map()) :: :ok | {:error, Exception.t()}
   def validate_entries(entries) when is_map(entries) do
@@ -77,15 +111,38 @@ defmodule Tune.Artifact.Program do
   def validate_entries(_entries), do: invalid("artifact parameters must be an object")
 
   @spec fingerprint(Predictor.t() | Parameter.t()) :: String.t()
-  def fingerprint(%Predictor{signature: %Signature{inputs: inputs, outputs: outputs}}) do
-    hash(%{"inputs" => field_contract(inputs), "outputs" => field_contract(outputs)})
+  def fingerprint(value), do: fingerprint(value, 2)
+
+  defp fingerprint(%Predictor{signature: %Signature{inputs: inputs, outputs: outputs}}, version) do
+    hash(%{
+      "inputs" => field_contract(inputs, version),
+      "outputs" => field_contract(outputs, version)
+    })
   end
 
-  def fingerprint(%Parameter{schema: schema}),
-    do: hash(%{"schema" => strip(Field.json_schema(schema))})
+  defp fingerprint(%Parameter{schema: schema}, version),
+    do: hash(%{"schema" => schema_contract(schema, version)})
 
-  defp field_contract(fields),
-    do: Enum.map(fields, &[&1.name, strip(Field.json_schema(&1.schema))])
+  defp field_contract(fields, version),
+    do: Enum.map(fields, &[&1.name, schema_contract(&1.schema, version)])
+
+  defp schema_contract(schema, 1), do: strip(Field.json_schema(schema))
+
+  defp schema_contract(schema, 2) do
+    %{"json" => strip(Field.json_schema(schema)), "type" => type_tree(schema)}
+  end
+
+  defp type_tree(%Zoi.Types.Map{fields: nil, key_type: key, value_type: value}),
+    do: ["record", schema_contract(key, 2), schema_contract(value, 2)]
+
+  defp type_tree(%Zoi.Types.Map{fields: fields, unrecognized_keys: mode}),
+    do: ["object", Atom.to_string(mode), Map.new(fields, fn {k, v} -> {k, type_tree(v)} end)]
+
+  defp type_tree(%Zoi.Types.Union{schemas: schemas}),
+    do: ["union", Enum.map(schemas, &type_tree/1)]
+
+  defp type_tree(%Zoi.Types.Array{inner: child}), do: ["array", type_tree(child)]
+  defp type_tree(%type{} = schema), do: [Atom.to_string(type), Map.get(schema, :coerce, false)]
 
   defp hash(contract) do
     contract
@@ -163,17 +220,17 @@ defmodule Tune.Artifact.Program do
         )
   end
 
-  defp updates(parameters, entries) do
+  defp updates(parameters, entries, version) do
     Enum.reduce_while(entries, {:ok, %{}}, fn {name, entry}, {:ok, acc} ->
-      case update(name, Map.fetch!(parameters, name), entry) do
+      case update(name, Map.fetch!(parameters, name), entry, version) do
         {:ok, value} -> {:cont, {:ok, Map.put(acc, name, value)}}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp update(name, %Predictor{} = predictor, %{"kind" => "predictor"} = entry) do
-    with :ok <- same_fingerprint(name, predictor, entry),
+  defp update(name, %Predictor{} = predictor, %{"kind" => "predictor"} = entry, version) do
+    with :ok <- same_fingerprint(name, predictor, entry, version),
          {:ok, predictor} <- Predictor.put_instructions(predictor, entry["instructions"]),
          {:ok, demos} <- Demo.new_list(predictor.signature, entry["demos"]) do
       {:ok, %{predictor | demos: demos}}
@@ -186,8 +243,8 @@ defmodule Tune.Artifact.Program do
     end
   end
 
-  defp update(name, %Parameter{} = parameter, %{"kind" => "value"} = entry) do
-    with :ok <- same_fingerprint(name, parameter, entry),
+  defp update(name, %Parameter{} = parameter, %{"kind" => "value"} = entry, version) do
+    with :ok <- same_fingerprint(name, parameter, entry, version),
          {:ok, parameter} <- Parameter.put_value(parameter, entry["value"]) do
       {:ok, parameter}
     else
@@ -196,11 +253,11 @@ defmodule Tune.Artifact.Program do
     end
   end
 
-  defp update(name, _parameter, _entry),
+  defp update(name, _parameter, _entry, _version),
     do: invalid("entry #{inspect(name)} has a different kind than the program")
 
-  defp same_fingerprint(name, parameter, entry) do
-    if fingerprint(parameter) == entry["fingerprint"],
+  defp same_fingerprint(name, parameter, entry, version) do
+    if fingerprint(parameter, version) == entry["fingerprint"],
       do: :ok,
       else: invalid("entry #{inspect(name)} was learned for a different field or schema contract")
   end

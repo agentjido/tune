@@ -156,6 +156,8 @@ defmodule Tune.KNN do
   end
 
   defp bootstrap(program, neighbors, names, execution) do
+    prefix = Enum.join(execution.scope ++ [@scope, ""], ".")
+
     Enum.reduce(neighbors, {%{}, execution}, fn neighbor, {acc, execution} ->
       before = length(Execution.steps(execution))
       teacher = Shared.without_row_demos(program.inner, neighbor)
@@ -169,7 +171,7 @@ defmodule Tune.KNN do
             execution
             |> Execution.steps()
             |> Enum.drop(before)
-            |> Enum.map(&%{&1 | name: String.replace_prefix(&1.name, @scope <> ".", "")})
+            |> Enum.map(&%{&1 | name: String.replace_prefix(&1.name, prefix, "")})
             |> then(&Shared.trajectory_demos(%Tune.Prediction{steps: &1}, names))
 
           {Enum.reduce(demos, acc, fn {name, demo}, acc ->

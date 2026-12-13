@@ -144,7 +144,9 @@ defmodule Tune.UITest do
     assert {:noreply, %{redirected: {:live, :redirect, %{to: "/runs/" <> run_id}}}} =
              runner.handle_event("start", %{"mode" => "evaluate"}, socket)
 
-    assert %{status: :completed, result: result, evidence: evidence} = finished_run(run_id)
+    assert %{status: :partial, result: result, evidence: evidence} = finished_run(run_id)
+    refute result.complete?
+    assert result.stop_reason == :model_call_limit
     assert [%{id: "saved", status: :skipped}] = result.observations
     assert result.calls == %{}
     assert %{source: %{rows: 1}, effective: %{rows: 1}} = evidence.datasets.test
@@ -336,7 +338,7 @@ defmodule Tune.UITest do
 
   defp finished_run(id, attempts) do
     case Store.get_run(id) do
-      %{status: status} = run when status in [:completed, :failed, :cancelled] ->
+      %{status: status} = run when status in [:completed, :partial, :failed, :cancelled] ->
         run
 
       _run ->

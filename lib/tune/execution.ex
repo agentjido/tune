@@ -157,7 +157,7 @@ defmodule Tune.Execution do
       restore =
         &%{&1 | parameters: execution.parameters, role: execution.role, scope: execution.scope}
 
-      case Tune.Program.invoke(program, inputs, nested) do
+      case Tune.Program.invoke(program, signature, inputs, nested) do
         {:ok, output, nested} -> {:ok, output, restore.(nested)}
         {:error, error, nested} -> {:error, error, restore.(nested)}
       end
