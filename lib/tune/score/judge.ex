@@ -145,7 +145,8 @@ defmodule Tune.Score.Judge do
     end
   end
 
-  defp prompt(instruction, data) do
+  @doc false
+  def prompt(instruction, data) do
     encoded = JSON.encode!(data)
 
     if byte_size(encoded) <= 32_768 do
