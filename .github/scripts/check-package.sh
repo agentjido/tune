@@ -15,7 +15,7 @@ LC_ALL=C tar -tzf "$work/contents.tar.gz" | LC_ALL=C sort > "$output_dir/manifes
 
 while IFS= read -r file; do
   case "$file" in
-    .formatter.exs | mix.exs | README.md | LICENSE | CHANGELOG.md | CONTRIBUTING.md | SECURITY.md | lib/* | guides/*)
+    .formatter.exs | mix.exs | README.md | LICENSE | CHANGELOG.md | CONTRIBUTING.md | SECURITY.md | lib/* | guides/* | priv/tune.css)
       ;;
     *)
       echo "Unexpected package entry: $file" >&2
@@ -31,7 +31,7 @@ while IFS= read -r file; do
   esac
 done < "$output_dir/manifest.txt"
 
-for required in LICENSE mix.exs README.md lib/tune.ex lib/mix/tasks/tune.ui.ex guides/getting_started.md; do
+for required in LICENSE mix.exs README.md lib/tune.ex lib/mix/tasks/tune.ui.ex guides/getting_started.md priv/tune.css; do
   grep -Fxq "$required" "$output_dir/manifest.txt"
 done
 
