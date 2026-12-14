@@ -1,7 +1,12 @@
 defmodule Tune.UI.Registry do
   @moduledoc "Resolves workbench recipe IDs to trusted application modules."
 
-  @built_in [Tune.UI.Recipes.StructuredPrompt, Tune.UI.Recipes.SavedResponses]
+  @built_in [
+    Tune.UI.Recipes.StructuredPrompt,
+    Tune.UI.Recipes.SavedResponses,
+    Tune.UI.Recipes.AgentTraces,
+    Tune.UI.Recipes.Routing
+  ]
 
   @doc "Lists the configured recipe modules."
   @spec all() :: [module()]

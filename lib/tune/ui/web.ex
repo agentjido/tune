@@ -4,7 +4,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     defmacro __using__(:live_view) do
       quote do
-        use Phoenix.LiveView
+        use Phoenix.LiveView, log: false
         import Tune.UI.Components
       end
     end

@@ -14,21 +14,23 @@ defmodule Tune.UI.Evidence do
         datasets: %{},
         scores: Enum.map(pipeline.scores, &score/1),
         selector: pipeline.selector,
+        checks: Map.take(study.config, ~w(metric output_name output_type assertion value)),
         models: model_configs(pipeline)
       }
     })
 
     limits =
       Map.put(pipeline.limits, :on_dataset, fn split, stage, dataset ->
-        evidence = Store.get_run(run_id).evidence
-
-        datasets =
-          Map.update(evidence.datasets, split, %{stage => dataset}, &Map.put(&1, stage, dataset))
-
-        Store.update_run(run_id, %{evidence: %{evidence | datasets: datasets}})
+        Store.record_dataset(run_id, split, stage, dataset)
       end)
 
     %{pipeline | limits: limits}
+  end
+
+  def successful_models(%{validation: validation, test: test, search: search}) do
+    Enum.uniq(
+      successful_models(validation) ++ successful_models(test) ++ successful_models(search)
+    )
   end
 
   def successful_models(%Tune.Comparison{baseline: baseline, challenger: challenger}) do

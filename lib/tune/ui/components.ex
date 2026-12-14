@@ -3,96 +3,111 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @moduledoc false
     use Phoenix.Component
 
-    @config_fields ~w(instructions input_name output_name output_type model teacher_model proposal_model adapter strategy)
-
-    def study_config(base, params) do
-      with {:ok, strategy_options} <- JSON.decode(params["strategy_options"] || "{}"),
-           {:ok, limits} <- JSON.decode(params["limits"] || "{}") do
-        config =
-          base
-          |> Map.merge(Map.take(params, @config_fields))
-          |> Map.put("strategy_options", strategy_options)
-          |> Map.put("limits", limits)
-
-        {:ok, config}
-      end
-    end
+    @pages [
+      {"dashboard", "Home", "/"},
+      {"studies", "Studies", "/studies"},
+      {"datasets", "Datasets", "/datasets"},
+      {"runs", "Experiments", "/runs"},
+      {"artifacts", "Artifacts", "/artifacts"},
+      {"settings", "Settings", "/settings"}
+    ]
 
     attr(:title, :string, required: true)
     attr(:active, :string, default: nil)
+    attr(:compact, :boolean, default: false)
+    attr(:crumbs, :list, default: [])
+    attr(:subtitle, :string, default: nil)
+    slot(:action)
     slot(:inner_block, required: true)
 
     def shell(assigns) do
+      assigns = assign(assigns, :pages, @pages)
+
       ~H"""
-      <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
-      <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-      <style>
-        :root {
-          scrollbar-color: color-mix(in oklab, var(--color-base-content) 25%, transparent) transparent;
-        }
-        #tune-drawer:focus-visible + .drawer-content label[for="tune-drawer"] {
-          outline: 2px solid var(--color-primary);
-          outline-offset: 3px;
-        }
-        .btn-primary {
-          --btn-color: color-mix(in srgb, var(--color-primary) 72%, black);
-          --btn-fg: white;
-        }
-        ::selection {
-          background: color-mix(in oklab, var(--color-primary) 32%, transparent);
-          color: var(--color-base-content);
-        }
-        :where(a, button, input, select, textarea, summary):focus-visible {
-          outline: 2px solid var(--color-primary);
-          outline-offset: 3px;
-        }
-      </style>
-      <script>
-        var tuneColorScheme = window.matchMedia("(prefers-color-scheme: dark)")
-        var applyTuneColorScheme = function (event) {
-          document.documentElement.dataset.theme = event.matches ? "dark" : "light"
-        }
-        applyTuneColorScheme(tuneColorScheme)
-        tuneColorScheme.addEventListener("change", applyTuneColorScheme)
-      </script>
-      <div class="drawer min-h-screen bg-base-200 lg:drawer-open">
-        <input id="tune-drawer" type="checkbox" class="drawer-toggle lg:hidden" aria-label="Toggle main navigation" aria-controls="tune-main-nav" />
-        <div class="drawer-content flex min-h-screen flex-col">
-          <div class="navbar border-b border-base-300 bg-base-100 lg:hidden">
-            <label for="tune-drawer" class="btn btn-square btn-ghost" aria-label="Open navigation">
-              <span class="text-xl">☰</span>
-            </label>
-            <a class="btn btn-ghost text-lg" href="/">Tune</a>
-          </div>
-          <main class="flex-1 p-4 md:p-8">
-            <div class="mx-auto max-w-6xl">
-              <header class="mb-6">
-                <h1 class="text-3xl font-bold tracking-tight">{@title}</h1>
-              </header>
-              {render_slot(@inner_block)}
+      <div class={["flex min-h-dvh min-w-0 flex-col bg-[#12151b] font-sans text-gray-100 selection:bg-emerald-300/25", @compact && "sm:h-dvh"]}>
+        <a href="#workspace" class="sr-only focus:not-sr-only focus:p-2">Skip to content</a>
+        <header class="flex h-16 shrink-0 items-center gap-3 border-b border-gray-700 px-4 md:gap-5 md:px-6">
+          <a href="/" aria-label="Tune home" class="inline-flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight md:text-2xl">
+            <span aria-hidden="true" class="font-mono font-bold text-emerald-300">&gt;_</span>Tune
+          </a>
+          <span aria-hidden="true" class="h-6 w-px shrink-0 bg-gray-600"></span>
+          <nav aria-label="Main navigation" class="flex min-w-0 flex-1 items-center">
+            <div :if={@crumbs == []} class="hidden items-center gap-6 lg:flex">
+              <a :for={{id, label, path} <- @pages} href={path}
+                class={["py-2 text-sm font-medium hover:text-emerald-200", if(id == @active, do: "text-emerald-300", else: "text-gray-300")]}
+                aria-current={if(id == @active, do: "page")}>{label}</a>
             </div>
-          </main>
-        </div>
-        <div class="drawer-side z-20">
-          <label for="tune-drawer" aria-label="Close navigation" class="drawer-overlay"></label>
-          <aside class="flex min-h-full w-64 flex-col border-r border-base-300 bg-base-100 p-4">
-            <a href="/" class="mb-6 px-3 py-2">
-              <div class="text-2xl font-bold">Tune</div>
-              <div class="text-xs uppercase tracking-widest text-base-content/50">Workbench</div>
-            </a>
-            <nav id="tune-main-nav" aria-label="Main navigation">
-            <ul class="menu w-full gap-1 text-base">
-              <li><a class={@active == "dashboard" && "menu-active"} aria-current={if(@active == "dashboard", do: "page")} href="/">Dashboard</a></li>
-              <li><a class={@active == "studies" && "menu-active"} aria-current={if(@active == "studies", do: "page")} href="/studies">Studies</a></li>
-              <li><a class={@active == "new-study" && "menu-active"} aria-current={if(@active == "new-study", do: "page")} href="/studies/new">New study</a></li>
-              <li><a class={@active == "artifacts" && "menu-active"} aria-current={if(@active == "artifacts", do: "page")} href="/artifacts">Artifacts</a></li>
-              <li><a class={@active == "settings" && "menu-active"} aria-current={if(@active == "settings", do: "page")} href="/settings">Settings</a></li>
-            </ul>
-            </nav>
-            <p class="mt-auto px-3 pt-6 text-sm text-base-content/80">Studies and runs stay in memory until Tune stops.</p>
-          </aside>
-        </div>
+            <div :if={@crumbs != []} class="hidden min-w-0 items-center gap-3 text-sm sm:flex lg:gap-4 lg:text-base">
+              <span :for={{name, path} <- @crumbs} class="flex min-w-0 items-center gap-3 lg:gap-4">
+                <a class="truncate text-gray-300 hover:text-emerald-300" href={path}>{name}</a>
+                <span aria-hidden="true" class="text-gray-500">/</span>
+              </span>
+              <span class="shrink-0 text-gray-100" aria-current="page">{@title}</span>
+            </div>
+            <details class={["dropdown z-30 shrink-0", if(@crumbs == [], do: "lg:hidden", else: "sm:ml-2")]}>
+              <summary aria-label="Open navigation" class="btn btn-ghost btn-sm px-2 text-gray-300">
+                <span class={@crumbs != [] && "sm:hidden"}>Menu</span>
+                <span aria-hidden="true">⌄</span>
+              </summary>
+              <ul class="menu dropdown-content mt-2 w-48 max-w-[calc(100vw-8.5rem)] rounded-lg border border-gray-700 bg-gray-900 p-2 shadow-xl">
+                <li :for={{id, label, path} <- @pages}>
+                  <a href={path} class={@active == id && "text-emerald-300"}>{label}</a>
+                </li>
+                <li :for={{name, path} <- @crumbs} class="sm:hidden"><a href={path}>{name}</a></li>
+              </ul>
+            </details>
+          </nav>
+          <span class="hidden shrink-0 items-center gap-2 font-mono text-sm text-gray-300 sm:flex" title="Local session. Data stays in memory until Tune stops.">
+            <span class="size-2 rounded-full bg-emerald-300"></span>Local
+          </span>
+          {render_slot(@action)}
+        </header>
+        <main id="workspace" tabindex="-1" class={if @compact, do: "min-h-0 flex-1", else: "mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-9 lg:px-12"}>
+          <header :if={!@compact} class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">{@title}</h1>
+            <p :if={@subtitle} class="mt-1.5 text-sm text-gray-400">{@subtitle}</p>
+          </header>
+          {render_slot(@inner_block)}
+        </main>
+        <footer :if={!@compact} class="border-t border-gray-800 px-6 py-3 text-center text-xs text-gray-400">
+          Local session · Studies, runs and artifacts stay in memory until Tune stops.
+        </footer>
       </div>
+      """
+    end
+
+    attr(:href, :string, default: nil)
+    attr(:rest, :global, include: ~w(type disabled form name value))
+    slot(:inner_block, required: true)
+
+    def action(assigns) do
+      assigns =
+        assign(
+          assigns,
+          :style,
+          "btn btn-sm h-9 shrink-0 rounded-md border-0 bg-emerald-300 px-4 text-sm font-semibold text-gray-950 shadow-none hover:bg-emerald-200 disabled:bg-gray-800 disabled:text-gray-400"
+        )
+
+      ~H"""
+      <a :if={@href} href={@href} class={@style} {@rest}>{render_slot(@inner_block)}</a>
+      <button :if={!@href} class={@style} {@rest}>{render_slot(@inner_block)}</button>
+      """
+    end
+
+    attr(:study, :map, required: true)
+    attr(:current, :atom, required: true)
+    slot(:inner_block, required: true)
+
+    def study_shell(assigns) do
+      ~H"""
+      <.shell title={@study.name} active="studies" subtitle={recipe_label(@study.recipe) <> " · " <> @study.id}>
+        <:action>
+          <.action :if={@current != :run} href={"/studies/#{@study.id}/run"}>Run setup</.action>
+          <a :if={@current == :run} href="/runs" class="btn btn-sm">All experiments</a>
+        </:action>
+        <.study_steps study={@study} current={@current}/>
+        {render_slot(@inner_block)}
+      </.shell>
       """
     end
 
@@ -100,22 +115,38 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:current, :atom, required: true)
 
     def study_steps(assigns) do
+      links = [
+        {:overview, "Overview", ""},
+        {:settings, "Target", "/settings"},
+        {:data, "Cases", "/data"},
+        {:metrics, "Metrics", "/metrics"},
+        {:preview, "Playground", "/preview"},
+        {:run, "Runs", "/run"},
+        {:optimize, "Optimize", "/optimize"},
+        {:verify, "Verify", "/verify"}
+      ]
+
+      links = if replay?(assigns.study), do: Enum.take(links, 6), else: links
+      assigns = assign(assigns, :links, links)
+
       ~H"""
-      <nav aria-label="Study navigation" class="tabs tabs-box mb-6 w-fit max-w-full flex-wrap bg-base-100">
-        <a
-          :for={{page, label, suffix} <- [
-            {:overview, "Overview", ""},
-            {:settings, "Settings", "/settings"},
-            {:data, "Data", "/data"},
-            {:preview, "Preview", "/preview"},
-            {:run, "Run", "/run"}
-          ]}
-          class={["tab", @current == page && "tab-active font-semibold"]}
+      <nav aria-label="Study navigation" class="mb-6 flex flex-wrap gap-x-5 border-b border-gray-700">
+        <a :for={{page, label, suffix} <- @links}
+          class={["border-b-2 px-1 py-3 text-sm font-medium hover:text-emerald-200", if(@current == page, do: "border-emerald-300 text-emerald-300", else: "border-transparent text-gray-300")]}
           aria-current={if(@current == page, do: "page")}
           href={"/studies/#{@study.id}#{suffix}"}
         >{label}</a>
       </nav>
       """
+    end
+
+    def replay?(study), do: study.recipe in ["saved_responses", "agent_traces"]
+
+    def recipe_label(id) do
+      case Tune.UI.Registry.fetch(id) do
+        {:ok, module} -> module.label()
+        _ -> id
+      end
     end
 
     def run_setup(study, mode) do
@@ -149,7 +180,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
           <dt class="font-semibold">Metrics</dt>
           <dd>{Enum.join(@setup.scores, ", ")}</dd>
         </div>
-        <div :if={@setup.limit || map_size(@setup.models) > 0}>
+        <div :if={map_size(@setup.models) > 0}>
           <dt class="font-semibold">Model-call limit</dt>
           <dd>{@setup.limit || "Not set"}</dd>
         </div>
@@ -177,7 +208,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     def compare_form(assigns) do
       ~H"""
-      <section class="card mb-6 border border-base-300 bg-base-100 shadow-sm">
+      <section class="card mb-6 rounded-lg border border-gray-700 bg-white/[0.02]">
         <div class="card-body">
           <h2 class="card-title">Compare with baseline</h2>
           <p class="text-sm">Search run <a class="link" href={"/runs/#{@comparison.source_id}"}>{@comparison.source_id}</a></p>
@@ -192,10 +223,28 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                 <option :for={split <- @comparison.splits} value={split}>{split} · {@comparison.counts[split]} rows</option>
               </select>
             </label>
-            <button class="btn btn-outline" type="submit" disabled={@comparison.splits == [] || @comparison.setup.error != nil}>Compare with baseline</button>
+            <.action type="submit" disabled={@comparison.splits == [] || @comparison.setup.error != nil} phx-disable-with="Starting…">Compare with baseline</.action>
           </form>
         </div>
       </section>
+      """
+    end
+
+    attr(:artifact, :map, required: true)
+    attr(:id, :string, required: true)
+
+    def learned_values(assigns) do
+      ~H"""
+      <div id={@id} class="mt-2 flex min-w-0 flex-wrap gap-x-5 gap-y-2 font-mono text-sm wrap-anywhere">
+        <div :for={{key, value} <- Enum.sort(@artifact.parameters)} class="min-w-0">
+          <span class="text-gray-400">{key}</span>
+          <span :if={is_number(value) || is_boolean(value)} class="ml-1 text-emerald-300">{to_string(value)}</span>
+          <details :if={!is_number(value) && !is_boolean(value)} class="mt-1">
+            <summary class="cursor-pointer text-emerald-300">Show value</summary>
+            <pre class="mt-1 max-h-60 overflow-auto whitespace-pre-wrap">{Tune.JSON.pretty_encode!(value)}</pre>
+          </details>
+        </div>
+      </div>
       """
     end
 
@@ -219,7 +268,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
           <dt class="text-sm">{label}</dt>
           <dd class="flex items-center gap-3">
             <meter aria-hidden="true" min={@min} max={@max} value={value} class="w-full"></meter>
-            <span class="text-sm tabular-nums">{value}</span>
+            <span class="text-sm tabular-nums">{if is_float(value), do: Float.round(value, 4), else: value}</span>
           </dd>
         </div>
       </dl>

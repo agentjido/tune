@@ -1,12 +1,12 @@
 # Local Workbench
 
-The workbench is an experimental local web page for Tune. Use it to preview a
-prompt, evaluate a study, tune it, compare the winner with its baseline on
-held-out rows, and download the artifact. It binds to `127.0.0.1` and keeps
-all studies, runs, and artifacts in memory.
+Use the optional Workbench to inspect agent traces, score saved answers,
+preview prompts, and search for a better target. Each study owns its target,
+cases, and scoring rules. A run records the evidence from one operation.
 
-This walkthrough makes no model calls. It previews the built-in example
-prompt, then runs an application recipe whose target is plain Elixir code.
+The Workbench listens on `127.0.0.1` and keeps its state in memory. The
+examples below run offline unless you start a model evaluation, a model search,
+or a retrieval judge. Keep credentials in your host application.
 
 ## Install and start
 
@@ -15,7 +15,7 @@ Tune declares Phoenix Playground as an optional dependency. Add
 project's `deps/0`. A project that does not use the workbench does not need
 Phoenix.
 
-Fetch the dependencies and start the workbench:
+Fetch the dependencies and start the Workbench.
 
 ```sh
 mix deps.get
@@ -23,7 +23,7 @@ mix tune.ui
 ```
 
 The task prints `Tune workbench is available at http://localhost:4000` and
-opens a browser. Choose another port, or skip the browser:
+opens a browser. Use the following command to set a port and open the page yourself.
 
 ```sh
 mix tune.ui --port 4100 --no-open
@@ -32,19 +32,101 @@ mix tune.ui --port 4100 --no-open
 Stop the workbench with `Ctrl+C` twice. Stopping the VM discards every study
 and run.
 
+## Inspect an agent decision
+
+1. On **Home**, select **Compare agent runs**. Tune replays 30 support
+   cases with three trials per case for each of three saved revisions.
+   The Baseline, Grid, and GEPA names identify scripted examples.
+   This demonstration does not train an agent or run a search.
+2. Open **T-6-lookup**. Both answers say `open`. The baseline did not call
+   the required tool. The GEPA trace includes a successful lookup. Across
+   the 90 trials, Baseline passes 30, Grid passes 60, and GEPA passes 90.
+3. Select **Checks** to inspect the reference, tool rules, and scores.
+   Select **Raw data** for the recorded input, expected result, output,
+   and scores. Use **Trial** to switch observations.
+4. Press `/` to focus the case filter. Use the left and right arrow keys
+   outside the form fields to change cases. Use **Matrix** to see the
+   results for each trial. Select a case ID to open that trial.
+5. Select another revision in the footer. **Run again** scores the stored
+   candidate traces again and keeps the same baseline. It does not call
+   the original agent.
+
+For your own data, create an **Agent traces** study. Set the revision name
+under **Target**. Paste redacted version 1 rows from `Tune.AgentTrace` under
+**Cases**. Give each case ID and trial number a unique combination. Include
+an expected response or reference, the tool rules, and the recorded call
+outcomes. Tune removes tool arguments during import. Review all free text
+before import. Missing evidence results in a scoring error.
+
+## Compare saved evaluations
+
+Open **Experiments** and select two evaluations. Tune matches observations by
+ID and checks their inputs and expected values. Agent IDs for matching include
+the trial number. The recipe, split, metrics, selector, and judge settings must
+agree. Different target models are allowed. A missing row stays visible as an
+unpaired observation. The report marks the comparison as incomplete.
+
+Use **Regressed** to find cases with worse scores. **Failed** finds candidate
+trials that failed a binary check. Continuous scores such as token F1 have no
+automatic pass threshold. The filter opens the first matching trial in each
+case. **Recent comparisons** retains up to 20 pairs in memory and shows the
+four most recent matches for the active filters. **Resume comparison** on
+the study opens the last case, trial, and evidence tab for that pair.
+
+## Search and verify a change offline
+
+1. On **Home**, select **Ticket routing**. An Elixir function sends a ticket
+   for review when the risk reaches 50. Open **Playground** and try risk 52
+   with thresholds 50 and 60. A preview leaves the saved target unchanged.
+2. Open **Optimize** and select **Start tuning**. Grid search scores
+   thresholds 50, 60, and 70 on validation data. The winning threshold is 60.
+   Inspect **Candidate history** and the learned value.
+3. Open **Verify** and select **Start verification**. Tune starts a fresh
+   search, compares both targets on validation data, and tests only the
+   selected target. Use separate inputs and IDs across splits. A tie keeps
+   the baseline. The example improves validation accuracy from 0.5 to 1.0
+   and scores 1.0 on the two test cases.
+4. Use **Inspect validation** to review the decision. Open **Artifacts**
+   to compare the learned values and download JSON. Only a verified
+   candidate produces a verified artifact. A search can also produce a
+   candidate artifact. The Workbench does not deploy changes.
+
+Use **Compare with baseline** on a search report when you want to score
+both targets on a chosen split. This runs the targets again. Reserve an
+unused test set for final verification.
+
+## Score saved responses
+
+Select **Saved responses** on **Home**. The example uses normalized match
+and makes no model calls. Select **Start evaluation**. Two of the three
+responses match their references. Use **Row results** to filter by outcome
+or ID. Select **Details** to inspect a row.
+
+**Metrics** also offers token F1, faithfulness, and context precision.
+Faithfulness and context precision call the configured judge model. A new
+blank Saved responses study defaults to both judges. For retrieval scoring,
+include `user_input` and `retrieved_contexts` in `input`, the answer in
+`output`, and the reference in `expected`.
+
 ## Preview a prompt
 
-1. On the dashboard, select **Load example**. Tune creates a grounded
-   question-answering study with two training rows, one validation row, and
-   one test row, and opens its **Preview** page.
-2. Read **Rendered messages**. They show the instructions and the first saved
-   input exactly as the target model would receive them.
-3. Read **Equivalent pipeline** to see the `Tune` calls that the study
-   stands for.
+1. On **Home**, select **Grounded QA**. The **Playground** opens with a
+   saved question. Change the instructions, adapter, or input. Select
+   **Render prompt** and inspect the messages. This makes no model call.
+2. Enter an expected answer before you render a new input. Select
+   **Add previewed case to training** to save it. The saved instructions
+   stay unchanged. Use **Target** to update the study configuration.
+3. Use **Metrics** to select exact match, normalized match, or token F1.
+   An optional text assertion records a separate check. The search uses
+   the selected objective. Non-text outputs use exact match.
+4. Expand **Equivalent pipeline** for code you can use in the same IEx
+   session as the Workbench. It builds the pipeline with the previewed
+   settings. Run `Tune.UI.start(open_browser: false)` in `iex -S mix` to
+   start a Workbench in your IEx session.
 
-The preview makes no model call. Do not start an evaluation of this example
-unless you mean to: it targets `openai:gpt-4o-mini` and sends real requests
-through your ReqLLM configuration.
+The example targets `openai:gpt-4o-mini`. Evaluation, search, comparison
+against a search winner, and verification can make real provider requests.
+Check the model, data, and call limit before you start.
 
 ## Add an offline recipe
 
@@ -95,9 +177,9 @@ Register the recipe in `config/dev.exs` with
 
 1. Select **New study**. Choose **Reorder threshold** under **Recipe**, name the
    study, and select **Create study**.
-2. Open **Data**. Rows from the JSON editors arrive with string keys, which is
+2. Open **Cases**. Rows from the JSON editors arrive with string keys, which is
    why the recipe reads `input["stock"]`. Paste these rows into the validation
-   editor:
+   editor.
 
    ```json
    [
@@ -107,7 +189,7 @@ Register the recipe in `config/dev.exs` with
    ]
    ```
 
-   Paste these rows into the test editor:
+   Paste these rows into the test editor.
 
    ```json
    [
@@ -117,36 +199,26 @@ Register the recipe in `config/dev.exs` with
    ]
    ```
 
-3. Select **Save data**. Each split accepts up to 1,000 rows. **Saved row
-   preview** lists what the study stored.
+3. Select **Save data**. Each split accepts up to 1,000 rows. **Saved cases** lists what the study stored.
 
 ## Evaluate the baseline
 
-Open **Run** and select **Start evaluation**. The workbench evaluates the
-first split that has rows, in the order test, validation, train. Here it uses
-the test rows with the default threshold of 5.
+Open **Runs**, choose the test split, and select **Start evaluation**.
+The default threshold is 5. The selected score is 0.6667. Two of the
+three rows match.
 
-The run report shows:
-
-- **Status**, **Mode**, and **Selected score**. The selected score is
-  `0.6666666666666666`, two of three rows.
-- The **Result** badges: `0 calls`, `0 tokens`, and the stop reason. The calls
-  badge counts model calls that Tune could see, including judge calls. A
-  recipe with a plain Elixir runner reports none.
-- A metric table with the mean and coverage for `correct`.
-- **Row results**: one line per row with its execution status, score,
-  expected value, and output. Open **Row t2 details** to see the input and full
-  output. For model-backed recipes this section also lists **Model responses**
-  and any **Errors**.
-- **Run evidence**: the study, recipe, split, row counts with fingerprints,
-  declared scores, and declared models with non-secret configuration.
+The report shows the status, score, model calls, tokens, and stop reason.
+The metric table gives the mean and coverage for `correct`. Open **Details**
+for row `t2` to inspect its input, expected value, output, and scores.
+Model runs also show response text and errors when available. **Run evidence**
+lists the study, recipe, split, row counts, fingerprints, scores, and models.
 
 Row `t2` scores zero. Stock 9 is above the threshold of 5, so the baseline
 does not reorder.
 
 ## Tune and compare on held-out rows
 
-1. Return to **Run** and select **Start tuning**. The grid search scores each
+1. Open **Optimize** and select **Start tuning**. The grid search scores each
    threshold on the validation rows and selects `10`.
 2. On the completed search report, find **Compare with baseline**. Choose
    `test` under **Dataset split** and submit.
@@ -154,14 +226,14 @@ does not reorder.
 The comparison runs the original configuration and the winner on the same
 test rows. Its report shows calls and tokens for each side, then a metric
 table with the baseline mean, winner mean, change, scored pairs, and
-improved, regressed, tied, error, and unpaired counts:
+improved, regressed, tied, error, and unpaired counts.
 
 ```text
 correct  maximize  0.6667  1.0  0.3333  3/3  1  0  2  0  0
 ```
 
 The row table shows that `t2` improved and `t1` and `t3` tied. Open
-**Outputs** on a row to see both outputs side by side.
+**Outputs** on a row, or select **Inspect cases** for the full comparison.
 
 ## Download the artifact
 
@@ -169,10 +241,10 @@ When a limit stops a search early, the workbench shows **partial** and the
 stop reason. You can compare a partial winner. The comparison keeps a warning
 about the source search even if both evaluations finish.
 
-The completed search report has an **Artifact** section. Select **Download
+The completed search report has a **Candidate artifact** section. Select **Download
 JSON** to save `<run id>.json`. The file holds the learned values, run
 provenance, and a fingerprint of the target it was tuned for. The download is
-one line of compact JSON; it is formatted here for reading:
+one line of compact JSON. The following example uses extra space for clarity.
 
 ```json
 {
@@ -210,13 +282,13 @@ one line of compact JSON; it is formatted here for reading:
 ```
 
 Save the artifact before you stop the VM. Nothing in the workbench survives a
-restart. Load it later with `Tune.Artifact.decode/1` and `Tune.load/2`; see
+restart. Load it later with `Tune.Artifact.decode/1` and `Tune.load/2`. See
 [Artifacts](artifacts.md).
 
 ## Check the recipe without the browser
 
 The workbench runs ordinary Tune calls. You can check a recipe in a test or
-IEx by building the same pipeline from a `Tune.UI.Study` value:
+IEx by building the same pipeline from a `Tune.UI.Study` value.
 
 ```elixir
 rows = fn list ->
@@ -248,27 +320,24 @@ winner: %{threshold: 10}
 test rows: [improved: 1, tied: 2]
 ```
 
-## Other pages
+## Work with your own data
 
-- **Studies** lists every study. Each study has **Settings**, **Data**,
-  **Preview**, and **Run** pages.
-- **Artifacts** lists artifacts from completed tuning runs.
-- **Settings** in the main navigation scans the local ReqLLM configuration and
-  catalog. It makes no model calls and shows no credential values. Select
-  **Use in study** on a model to start a study with it.
-- The **Saved responses** recipe scores saved answers with faithfulness and
-  context-precision judges. Those judges call the configured model.
+- **Studies** lists all studies in this session. Open a study to see its
+  target, cases, metrics, playground, and runs. Search and verification
+  are available for tunable targets.
+- **Datasets** shows each study and the number of cases per split. Use
+  **Copy study** to reuse the settings and data. A copy has its own run
+  history. The editor accepts a JSON array or one JSON object per line.
+  Each split can contain up to 1,000 rows.
+- **Settings** lists the registered recipes and checks the local ReqLLM
+  configuration and model catalog. The scan makes no model calls and
+  displays no credential values. Select **Use in study** to start a study
+  with a model.
 
-## Limits
-
-- State is in memory and is lost when the VM stops.
-- The workbench listens on `127.0.0.1` only. It has no user accounts or remote
-  access.
-- Data input is JSON, limited to 1,000 rows per split.
-- Page styles load from a CDN.
-- Model calls use the application's ReqLLM configuration.
-- Automated tests drive the pages in-process. They do not start a listener or
-  test browser behavior.
+The Workbench has no accounts or shared storage. Keep it on the loopback
+interface. It serves its compiled Tailwind and daisyUI styles locally.
+The host application supplies its ReqLLM configuration for model calls.
+Download any artifacts you need before you stop the VM.
 
 ## Inspect earlier candidates
 

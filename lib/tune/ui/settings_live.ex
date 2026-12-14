@@ -49,26 +49,33 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @impl true
     def render(assigns) do
       ~H"""
-      <.shell title="Model scan" active="settings">
+      <.shell title="Settings" active="settings" subtitle="Review the local catalog, available recipes and model readiness.">
+        <details class="mb-6 rounded-lg border border-gray-700 p-4">
+          <summary class="cursor-pointer font-semibold">Application recipes · {length(Tune.UI.Registry.all())}</summary>
+          <div :for={recipe <- Tune.UI.Registry.all()} class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-800 pt-3 text-sm">
+            <div><h2 class="font-semibold">{recipe.label()}</h2><p class="mt-1 text-gray-400">{recipe.description()}</p></div>
+            <a class="text-emerald-300 hover:underline" href={"/studies/new?" <> URI.encode_query(%{recipe: recipe.id()})}>New study →</a>
+          </div>
+        </details>
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
           <p class="max-w-prose text-sm">
             Find a model for a Tune study using local configuration and catalog data.
             The scan makes no model calls.
           </p>
           <div class="flex flex-wrap items-center gap-2">
-            <time class="text-xs tabular-nums text-base-content/80" role="status" datetime={DateTime.to_iso8601(@scanned_at)}>
+            <time class="text-xs tabular-nums text-gray-400" role="status" datetime={DateTime.to_iso8601(@scanned_at)}>
               Scanned {Calendar.strftime(@scanned_at, "%H:%M:%S UTC")}
             </time>
             <button class="btn btn-sm btn-outline" type="button" phx-click="scan" phx-disable-with="Scanning…">Scan again</button>
           </div>
         </div>
 
-        <section class="card mb-6 border border-base-300 bg-base-100">
+        <section class="card mb-6 border rounded-lg border-gray-700 bg-white/[0.02]">
           <div class="card-body gap-4">
             <div>
               <h2 class="card-title">Find a model</h2>
             </div>
-            <form phx-change="filter" phx-submit="filter" class="grid gap-3">
+            <form id="model-filter" phx-change="filter" phx-submit="filter" class="grid gap-3">
               <div class="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <label class="min-w-0">
                   <span class="mb-1 block text-sm font-medium">Find a provider or model</span>
@@ -91,7 +98,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                     <option :for={{value, label, _requirements} <- @capabilities} value={value} selected={value == @capability}>{label}</option>
                   </select>
                 </label>
-                <p class="mt-1 text-sm text-base-content/80">Capability filters use catalog metadata. Models without metadata are shown under Any capability.</p>
+                <p class="mt-1 text-sm text-gray-400">Capability filters use catalog metadata. Models without metadata are shown under Any capability.</p>
               </details>
             </form>
             <div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
@@ -102,10 +109,10 @@ if Code.ensure_loaded?(PhoenixPlayground) do
               <button :if={filters_active?(assigns)} type="button" class="btn btn-sm btn-ghost" phx-click="clear">Clear filters</button>
             </div>
             <p :if={@filtered_providers == []} class="text-sm">No providers or models match this search.</p>
-            <ul :if={@filtered_providers != []} class="divide-y divide-base-300 border-y border-base-300">
+            <ul :if={@filtered_providers != []} class="divide-y divide-gray-700 border-y border-gray-700">
               <li :for={provider <- @filtered_providers}>
                 <details id={"model-provider-#{provider.name}"} class="collapse collapse-arrow" open={@open_matches? || @opened == provider.name}>
-                  <summary class="collapse-title flex flex-wrap items-center gap-x-3 gap-y-1 py-3 hover:bg-base-200/60">
+                  <summary class="collapse-title flex flex-wrap items-center gap-x-3 gap-y-1 py-3 hover:bg-white/5/60">
                     <span class="break-all font-semibold">{provider.name}</span>
                     <span class={["badge badge-sm", provider_badge_class(provider.status)]}>{provider_status_label(provider.status)}</span>
                     <span :if={provider.responded?} class="text-sm">Verified by completed run</span>
@@ -116,7 +123,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                       Use the exact model ID from your local server, with the <code>{provider.name}:</code> prefix.
                     </p>
                     <p :if={provider.models == [] && provider.status != :credential_free} class="text-sm">No model IDs recorded.</p>
-                    <ul :if={provider.models != []} class="divide-y divide-base-300">
+                    <ul :if={provider.models != []} class="divide-y divide-gray-700">
                       <li :for={model <- provider.models} class="flex flex-wrap items-center justify-between gap-2 py-2">
                         <code class="min-w-0 break-all text-sm">{model}</code>
                         <a class="btn btn-sm btn-ghost" href={"/studies/new?" <> URI.encode_query(%{"model" => model})} aria-label={"Use #{model} in a new study"}>Use in study</a>
@@ -133,12 +140,12 @@ if Code.ensure_loaded?(PhoenixPlayground) do
           </div>
         </section>
 
-        <details class="collapse collapse-arrow mb-3 border border-base-300 bg-base-100">
+        <details class="collapse collapse-arrow mb-3 border rounded-lg border-gray-700 bg-white/[0.02]">
           <summary class="collapse-title font-semibold">Models that responded · {@verified_count}</summary>
           <div class="collapse-content">
             <p class="text-sm">A response confirms the model worked at the time of that run.</p>
             <p :if={@verified == []} class="mt-2 text-sm">No completed runs in this workbench have recorded a model response.</p>
-            <ul :if={@verified != []} class="mt-2 divide-y divide-base-300">
+            <ul :if={@verified != []} class="mt-2 divide-y divide-gray-700">
               <li :for={entry <- @verified} class="flex flex-wrap items-center justify-between gap-2 py-2">
                 <code class="break-all text-sm">{entry.model}</code>
                 <a class="link" href={"/runs/#{entry.run_id}"}>View {entry.run_id}</a>
@@ -147,7 +154,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
           </div>
         </details>
 
-        <details class="collapse collapse-arrow border border-base-300 bg-base-100">
+        <details class="collapse collapse-arrow border rounded-lg border-gray-700 bg-white/[0.02]">
           <summary class="collapse-title font-semibold">ReqLLM diagnostics · {check_summary(@health)}</summary>
           <div class="collapse-content space-y-3">
             <p class="text-sm" role="status">
@@ -169,7 +176,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                     </td>
                     <td>
                       <div>{check["message"]}</div>
-                      <div :if={check["remediation"]} class="mt-1 text-sm text-base-content/60">
+                      <div :if={check["remediation"]} class="mt-1 text-sm text-gray-400">
                         {check["remediation"]}
                       </div>
                     </td>

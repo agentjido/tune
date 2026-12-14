@@ -121,7 +121,7 @@ defmodule Tune.MixProject do
         "Issues" => "#{@source_url}/issues"
       },
       files:
-        ~w(lib mix.exs .formatter.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md guides)
+        ~w(lib priv/tune.css mix.exs .formatter.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md guides)
     ]
   end
 

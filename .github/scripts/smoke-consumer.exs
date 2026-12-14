@@ -48,7 +48,16 @@ case System.fetch_env!("TUNE_SMOKE_MODE") do
           body_format: :binary
         )
 
-      true = String.contains?(body, "Tune dashboard")
+      true = String.contains?(body, "New study")
+      true = String.contains?(body, ~s(href="/tune.css"))
+
+      {:ok, {{_, 200, _}, _, css}} =
+        :httpc.request(:get, {~c"http://127.0.0.1:#{port}/tune.css", []}, [timeout: 5_000],
+          body_format: :binary
+        )
+
+      true = byte_size(css) > 0
+      ^css = File.read!(Application.app_dir(:tune, "priv/tune.css"))
     after
       System.no_halt(false)
       Supervisor.terminate_child(PhoenixPlayground.Application, PhoenixPlayground)

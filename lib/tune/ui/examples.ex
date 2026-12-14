@@ -1,6 +1,94 @@
 defmodule Tune.UI.Examples do
   @moduledoc false
 
+  alias Tune.UI.Examples.Support
+  alias Tune.UI.Runner
+  alias Tune.UI.Store
+  alias Tune.UI.Study
+
+  def responses do
+    %{
+      name: "Saved responses",
+      recipe: "saved_responses",
+      config: %{"metric" => "normalized_match"},
+      data: %{
+        test: [
+          saved(
+            "capital",
+            "What is the capital of France?",
+            "Paris",
+            "PARIS.",
+            "Paris is the capital of France."
+          ),
+          saved(
+            "river",
+            "Which river flows through London?",
+            "Thames",
+            "Seine",
+            "London is on the River Thames."
+          ),
+          saved(
+            "currency",
+            "Which currency does Spain use?",
+            "Euro",
+            "euro",
+            "Spain uses the euro."
+          )
+        ]
+      }
+    }
+  end
+
+  defp saved(id, question, reference, answer, context) do
+    %{
+      id: id,
+      input: %{"user_input" => question, "retrieved_contexts" => [context]},
+      expected: reference,
+      output: answer
+    }
+  end
+
+  def routing do
+    %{
+      name: "Ticket routing",
+      recipe: "routing",
+      data: %{
+        validation: [
+          %{id: "a", input: 52, expected: "standard"},
+          %{id: "b", input: 61, expected: "review"}
+        ],
+        test: [
+          %{id: "c", input: 55, expected: "standard"},
+          %{id: "d", input: 64, expected: "review"}
+        ]
+      }
+    }
+  end
+
+  def open_agent do
+    with {:ok, study} <- Store.create_study(agent("GEPA")),
+         {:ok, baseline} <- replay(study, "Baseline"),
+         {:ok, grid} <- replay(study, "Grid"),
+         {:ok, gepa} <- Runner.start(study, :evaluate) do
+      {:ok, %{baseline: baseline, grid: grid, gepa: gepa}}
+    end
+  end
+
+  defp replay(study, revision) do
+    with {:ok, snapshot} <- Study.update(study, agent(revision)) do
+      Runner.start(snapshot, :evaluate)
+    end
+  end
+
+  defp agent(revision) do
+    %{
+      name: "Support agent",
+      recipe: "agent_traces",
+      config: %{"revision" => revision},
+      data: %{test: Support.traces(revision)}
+    }
+  end
+
   @spec grounded_qa() :: map()
   def grounded_qa do
     %{
