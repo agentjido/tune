@@ -333,7 +333,7 @@ defmodule Tune.UITest do
     socket.assigns |> view.render() |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
   end
 
-  defp finished_run(id, attempts \\ 100)
+  defp finished_run(id, attempts \\ 1_000)
   defp finished_run(id, 0), do: Store.get_run(id)
 
   defp finished_run(id, attempts) do

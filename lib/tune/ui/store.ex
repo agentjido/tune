@@ -23,10 +23,24 @@ defmodule Tune.UI.Store do
   @spec list_runs() :: [Run.t()]
   def list_runs, do: GenServer.call(__MODULE__, :list_runs)
 
+  def run_summaries, do: GenServer.call(__MODULE__, :run_summaries)
+
+  def comparisons, do: GenServer.call(__MODULE__, :comparisons)
+
+  def remember_comparison(base, candidate, path),
+    do: GenServer.call(__MODULE__, {:remember_comparison, base, candidate, path})
+
+  def cancel_requested?(id), do: GenServer.call(__MODULE__, {:cancel_requested?, id})
+
+  def increment(id, key, amount), do: GenServer.call(__MODULE__, {:increment, id, key, amount})
+
+  def record_dataset(id, split, stage, dataset),
+    do: GenServer.call(__MODULE__, {:dataset, id, split, stage, dataset})
+
   @spec get_run(String.t()) :: Run.t() | nil
   def get_run(id), do: GenServer.call(__MODULE__, {:get_run, id})
 
-  @spec create_run(String.t(), :evaluate | :tune | :compare, map()) :: {:ok, Run.t()}
+  @spec create_run(String.t(), :evaluate | :tune | :compare | :verify, map()) :: {:ok, Run.t()}
   def create_run(study_id, mode, attrs),
     do: GenServer.call(__MODULE__, {:create_run, study_id, mode, attrs})
 
@@ -34,7 +48,7 @@ defmodule Tune.UI.Store do
   def update_run(id, attrs), do: GenServer.call(__MODULE__, {:update_run, id, attrs})
 
   @impl true
-  def init(_opts), do: {:ok, %{studies: %{}, runs: %{}}}
+  def init(_opts), do: {:ok, %{studies: %{}, runs: %{}, comparisons: []}}
 
   @impl true
   def handle_call(:list_studies, _from, state) do
@@ -71,6 +85,37 @@ defmodule Tune.UI.Store do
   end
 
   def handle_call(:list_runs, _from, state), do: {:reply, sorted(state.runs), state}
+
+  def handle_call(:run_summaries, _from, state),
+    do: {:reply, Enum.map(sorted(state.runs), &Run.summary/1), state}
+
+  def handle_call(:comparisons, _from, state),
+    do: {:reply, Map.get(state, :comparisons, []), state}
+
+  def handle_call({:remember_comparison, base, candidate, path}, _from, state) do
+    entry = %{base: base, candidate: candidate, path: path}
+
+    history =
+      [entry | Map.get(state, :comparisons, [])]
+      |> Enum.uniq_by(&{&1.base.id, &1.candidate.id})
+      |> Enum.take(20)
+
+    {:reply, :ok, Map.put(state, :comparisons, history)}
+  end
+
+  def handle_call({:cancel_requested?, id}, _from, state),
+    do: {:reply, state.runs[id].cancel_requested?, state}
+
+  def handle_call({:increment, id, key, amount}, _from, state) do
+    {:reply, :ok, update_in(state.runs[id].progress[key], &(&1 + amount))}
+  end
+
+  def handle_call({:dataset, id, split, stage, dataset}, _from, state) do
+    updated =
+      update_in(state.runs[id].evidence.datasets[split], &Map.put(&1 || %{}, stage, dataset))
+
+    {:reply, :ok, updated}
+  end
 
   def handle_call({:get_run, id}, _from, state),
     do: {:reply, Map.get(state.runs, id), state}

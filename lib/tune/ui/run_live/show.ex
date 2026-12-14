@@ -2,6 +2,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
   defmodule Tune.UI.RunLive.Show do
     @moduledoc false
     use Tune.UI.Web, :live_view
+    alias Tune.UI.RunLive.Rows
 
     @impl true
     def mount(%{"id" => id}, _session, socket) do
@@ -10,7 +11,9 @@ if Code.ensure_loaded?(PhoenixPlayground) do
           {:ok, push_navigate(socket, to: "/")}
 
         run ->
-          if connected?(socket), do: Process.send_after(self(), :refresh, 250)
+          if connected?(socket) and run.status in [:queued, :running],
+            do: Process.send_after(self(), :refresh, 250)
+
           {:ok, assign_run(socket, run)}
       end
     end
@@ -28,6 +31,28 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       {:noreply, assign_run(socket, Tune.UI.Store.get_run(socket.assigns.run.id))}
     end
 
+    def handle_event("filter-rows", params, socket) do
+      {:noreply,
+       assign(socket,
+         row_page: 0,
+         row_query: params["query"] || "",
+         row_outcome: params["outcome"] || "",
+         expanded: nil
+       )}
+    end
+
+    def handle_event("row-page", %{"direction" => direction}, socket) do
+      page = socket.assigns.row_page + if(direction == "next", do: 1, else: -1)
+      {:noreply, assign(socket, row_page: max(page, 0), expanded: nil)}
+    end
+
+    def handle_event("row-detail", %{"row" => index}, socket) do
+      case Integer.parse(index) do
+        {n, ""} -> {:noreply, assign(socket, expanded: if(socket.assigns.expanded != n, do: n))}
+        _ -> {:noreply, socket}
+      end
+    end
+
     def handle_event("compare", %{"split" => split}, socket) do
       run = socket.assigns.run
       study = Tune.UI.Store.get_study(run.study_id)
@@ -41,36 +66,50 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @impl true
     def render(assigns) do
       ~H"""
-      <.shell title={"Run #{@run.id}"} active="studies">
-        <div class="mb-4 flex flex-wrap gap-2">
-          <a class="btn btn-ghost btn-sm" href={"/studies/#{@run.study_id}"}>Study overview</a>
-          <a class="btn btn-outline btn-sm" href={"/studies/#{@run.study_id}/run"}>Run setup</a>
-        </div>
-        <div class="stats stats-vertical mb-6 w-full border border-base-300 bg-base-100 shadow-sm md:stats-horizontal">
-          <div class="stat"><div class="stat-title">Status</div><div class="stat-value text-2xl" role="status">{@run.status}</div></div>
-          <div class="stat"><div class="stat-title">Mode</div><div class="stat-value text-2xl">{@run.mode}</div></div>
-          <div :if={@view && @view.score} class="stat"><div class="stat-title">Selected score</div><div class="stat-value text-2xl text-success">{@view.score}</div></div>
-          <div :if={@duration} class="stat"><div class="stat-title">Duration</div><div class="stat-value text-2xl">{@duration}s</div></div>
-        </div>
-        <div class="mb-4 flex flex-wrap items-center gap-3">
-          <div role="status" class="flex flex-wrap gap-3">
-          <span>Rows: {@run.progress.rows}</span>
-          <span :if={@run.mode == :tune}>Candidates: {@run.progress.candidates}</span>
-          <span :if={@run.mode == :tune}>Generations: {@run.progress.generations}</span>
+      <.shell title={@heading} active="runs" subtitle={@run.id}>
+        <:action>
+          <.action :if={@run.mode == :compare && @run.result} href={"/runs/#{@run.id}/compare"}>Inspect cases →</.action>
+          <.action :if={@run.mode != :compare || !@run.result} href={"/studies/#{@run.study_id}/run"}>Run setup</.action>
+        </:action>
+        <div class="mb-5 flex flex-wrap items-center gap-4 border-b border-gray-700 pb-5 text-sm">
+          <a class="text-emerald-300 hover:underline" href={"/studies/#{@run.study_id}"}>Study overview</a>
+          <span role="status" class="font-mono">{@run.status}</span>
+          <span :if={@view && @view.score}>Selected score · <strong class="text-emerald-300">{format_number(@view.score)}</strong></span>
+          <span :if={@duration} class="text-gray-400">{@duration}s</span>
+          <div role="status" class="flex flex-wrap gap-3 text-gray-300">
+            <span>Rows · {@run.progress.rows}</span>
+            <span :if={@run.mode in [:tune, :verify]}>Candidates · {@run.progress.candidates}</span>
+            <span :if={@run.progress.generations > 0}>Generations · {@run.progress.generations}</span>
           </div>
           <button :if={@run.status in [:queued, :running]} class="btn btn-sm btn-outline"
             disabled={@run.cancel_requested?} phx-click="cancel" phx-disable-with="Cancelling…">{if @run.cancel_requested?, do: "Cancelling…", else: "Cancel"}</button>
         </div>
         <div :if={@run.error} class="alert alert-error mb-6">{error_message(@run.error)}</div>
         <div :if={@comparison_error} class="alert alert-error mb-6">{error_message(@comparison_error)}</div>
+        <.decision :if={@run.mode == :verify && is_map(@run.result) && Map.has_key?(@run.result, :selected)} run={@run} report={@run.result} />
+        <section :if={@run.artifact} class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-700 p-5">
+          <div>
+            <h2 class="text-lg font-semibold">{if @run.mode == :verify, do: "Verified artifact", else: "Candidate artifact"}</h2>
+            <.learned_values artifact={@run.artifact} id="learned-values"/>
+            <p class="mt-2 text-sm text-gray-400">{if @run.mode == :verify, do: "Review the test results before you use this artifact.", else: "Search output only. Run verification before adoption."}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <a :if={@run.mode == :tune} href={"/studies/#{@run.study_id}/verify"} class="btn btn-sm">Verify a search</a>
+            <a class="btn btn-sm bg-emerald-300 text-gray-950 hover:bg-emerald-200" href={"/runs/#{@run.id}/artifact"}>Download JSON</a>
+          </div>
+        </section>
         <.compare_form :if={@comparison} comparison={@comparison} />
+        <div :if={@run.mode == :evaluate && @run.result} class="mb-5 flex flex-wrap items-center gap-4">
+          <span :if={@revision} class="font-semibold">{@revision}</span>
+          <a href={"/runs?candidate=#{@run.id}"} class="text-sm text-emerald-300 hover:underline">Compare saved evaluations →</a>
+        </div>
         <p :if={@source_stop} class="alert alert-warning">Partial search · {@source_stop}. This comparison uses the best available result.</p>
         <.comparison_report :if={@run.mode == :compare && @run.result} report={@run.result} />
         <.history :if={match?(%Tune.Result{history: [_ | _]}, @run.result)} result={@run.result} />
-        <section :if={@view} class="card mb-6 border border-base-300 bg-base-100 shadow-sm">
+        <section :if={@view} class="card mb-6 border rounded-lg border-gray-700 bg-white/[0.02]">
           <div class="card-body gap-6">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="card-title">Result</h2>
+              <h2 class="card-title">{if @run.mode == :verify, do: "Test results", else: "Result"}</h2>
               <div class="flex flex-wrap gap-2">
                 <span class="badge badge-ghost">{@view.calls} calls</span>
                 <span class="badge badge-ghost">{@view.tokens} tokens</span>
@@ -88,39 +127,10 @@ if Code.ensure_loaded?(PhoenixPlayground) do
               </table>
             </div>
             <p :if={@view.improvement}>Selected score change: {format_number(@view.improvement)}</p>
-            <div :if={@view.rows != []} class="overflow-x-auto">
-              <h3 class="mb-2 font-semibold">Row results</h3>
-              <table class="table table-sm">
-                <thead><tr><th>Row</th><th>Execution</th><th>Exact match</th><th>Score</th><th>Expected</th><th>Output</th><th>Details</th></tr></thead>
-                <tbody>
-                  <tr :for={row <- @view.rows}>
-                    <td>{row.id}</td>
-                    <td><span class={["badge", row_badge_class(row.status)]}>{execution_label(row.status)}</span></td>
-                    <td>{row.match}</td>
-                    <td>{format_number(row.score)}</td>
-                    <td><code class="text-xs">{inspect(row.expected, limit: 8)}</code></td>
-                    <td><code class="text-xs">{inspect(row.output, limit: 8)}</code></td>
-                    <td>
-                      <details>
-                        <summary class="link">Row {row.id} details</summary>
-                        <dl class="space-y-2 min-w-44">
-                          <dt class="font-semibold">Input</dt>
-                          <dd><pre class="whitespace-pre-wrap break-all">{inspect_full(row.input)}</pre></dd>
-                          <dt class="font-semibold">Full output</dt>
-                          <dd><pre class="whitespace-pre-wrap break-all">{inspect_full(row.output)}</pre></dd>
-                          <dt :if={row.responses != []} class="font-semibold">Model responses</dt>
-                          <dd :for={response <- row.responses}><pre class="whitespace-pre-wrap break-all">{response}</pre></dd>
-                          <dt :if={row.errors != []} class="font-semibold">Errors</dt>
-                          <dd :for={error <- row.errors} class="whitespace-pre-wrap break-all">{error}</dd>
-                        </dl>
-                      </details>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <Rows.results :if={@view.rows != []} rows={@view.rows} recipe={@recipe}
+              page={@row_page} query={@row_query} outcome={@row_outcome} expanded={@expanded} />
             <div class="grid gap-4 md:grid-cols-2">
-              <div class="rounded-box border border-base-300 p-4">
+              <div class="rounded-box border border-gray-700 p-4">
                 <h3 class="font-semibold">Score</h3>
                 <.chart
                   id={"#{@run.id}-score-chart"}
@@ -128,7 +138,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                   values={@view.score_values}
                 />
               </div>
-              <div class="rounded-box border border-base-300 p-4">
+              <div class="rounded-box border border-gray-700 p-4">
                 <h3 class="font-semibold">Rows</h3>
                 <.chart
                   id={"#{@run.id}-rows-chart"}
@@ -137,23 +147,29 @@ if Code.ensure_loaded?(PhoenixPlayground) do
                 />
               </div>
             </div>
-            <details class="collapse collapse-arrow border border-base-300 bg-base-200">
-              <summary class="collapse-title font-medium">Raw result</summary>
-              <div class="collapse-content">
-                <div class="mockup-code max-h-[32rem] overflow-auto text-xs"><pre class="px-5"><code>{inspect(@run.result, pretty: true, limit: 40, printable_limit: 8_000)}</code></pre></div>
-              </div>
-            </details>
           </div>
         </section>
         <.run_evidence :if={@run.evidence} run={@run} />
-        <section :if={@run.artifact} class="card border border-base-300 bg-base-100 shadow-sm">
-          <div class="card-body">
-          <h2 class="card-title">Artifact</h2>
-          <p class="text-base-content/70">Download the learned values and run provenance.</p>
-          <div class="card-actions"><a class="btn btn-primary" href={"/runs/#{@run.id}/artifact"}>Download JSON</a></div>
-          </div>
-        </section>
       </.shell>
+      """
+    end
+
+    defp decision(assigns) do
+      ~H"""
+      <section class="mb-6 space-y-4 rounded-lg border border-gray-700 bg-white/[0.02] p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xl font-bold">{if @report.selected == :candidate, do: "Candidate selected", else: "Keep baseline"}</h2>
+          <a class="text-sm text-emerald-300 hover:underline" href={"/runs/#{@run.id}/compare"}>Inspect validation →</a>
+        </div>
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <div :for={{name, score} <- [{"Baseline validation", @report.validation.baseline.selected_score}, {"Candidate validation", @report.validation.challenger.selected_score}, {"Selected test score", @report.test.selected_score}]}>
+            <dt class="text-sm text-gray-400">{name}</dt>
+            <dd class="font-mono text-2xl">{format_number(score)}</dd>
+          </div>
+        </dl>
+        <p class="text-sm text-gray-300">Validation decides which target to test. Only the {@report.selected} ran on the test split. No changes have been deployed.</p>
+      </section>
+      <.history :if={@report.search.history != []} result={@report.search} />
       """
     end
 
@@ -161,7 +177,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       assigns = assign(assigns, :evidence, assigns.run.evidence)
 
       ~H"""
-      <section class="card mb-6 border border-base-300 bg-base-100 shadow-sm">
+      <section class="card mb-6 border rounded-lg border-gray-700 bg-white/[0.02]">
         <div class="card-body gap-3">
           <h2 class="card-title">Run evidence</h2>
           <p>{@evidence.study_name} · {@evidence.recipe}</p>
@@ -206,13 +222,13 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     defp comparison_report(assigns) do
       ~H"""
-      <section class="card border border-base-300 bg-base-100 shadow-sm">
+      <section class="card border rounded-lg border-gray-700 bg-white/[0.02]">
         <div class="card-body gap-4">
           <h2 class="card-title">Paired comparison · {@report.split}</h2>
           <div :if={!@report.complete?} class="alert alert-warning">Incomplete comparison</div>
           <div class="grid gap-2 md:grid-cols-2">
             <div :for={{label, evaluation} <- [{"Baseline", @report.baseline}, {"Winner", @report.challenger}]}
-                 class="rounded-box border border-base-300 p-3">
+                 class="rounded-box border border-gray-700 p-3">
               <h3 class="font-semibold">{label}</h3>
               <p>{call_count(evaluation.calls)} calls · {evaluation.usage.total} tokens · {evaluation.stop_reason}</p>
               <p :if={evaluation.metadata[:reported_cost]}>Recorded cost: ${evaluation.metadata.reported_cost}</p>
@@ -261,17 +277,18 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     defp history(assigns) do
       ~H"""
-      <details class="mb-4 rounded-box border border-base-300 p-4">
+      <details class="mb-4 overflow-x-auto rounded-box border border-gray-700 p-4">
         <summary class="cursor-pointer font-semibold">Candidate history ({length(@result.history)})</summary>
         <p :if={length(@result.history) > 50} class="mt-2 text-sm">Showing the last 50 candidates.</p>
         <table class="table table-sm mt-2">
-          <thead><tr><th>Candidate</th><th>Selected score</th><th>Validation</th></tr></thead>
+          <thead><tr><th>Candidate</th><th>Learned values</th><th>Selected score</th><th>Validation</th></tr></thead>
           <tbody>
             <tr :for={candidate <- Enum.take(@result.history, -50)}>
               <td>
                 {candidate.id}
                 <span :if={@result.best && candidate.id == @result.best.id} class="badge badge-success">Best</span>
               </td>
+              <td><code class="whitespace-pre-wrap break-all text-xs">{inspect(candidate.parameters, limit: 6, printable_limit: 200)}</code></td>
               <td>{if candidate.evaluation, do: format_number(candidate.evaluation.selected_score), else: "—"}</td>
               <td>{validation_status(candidate.evaluation)}</td>
             </tr>
@@ -322,7 +339,21 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     end
 
     defp assign_run(socket, run) do
+      summary = Tune.UI.Run.summary(run)
+
+      mode =
+        %{evaluate: "Evaluation", tune: "Search", compare: "Comparison", verify: "Verification"}[
+          run.mode
+        ]
+
       assign(socket,
+        heading: "#{summary.name} · #{mode}",
+        revision: summary.revision,
+        recipe: run.evidence && run.evidence.recipe,
+        row_query: "",
+        row_outcome: "",
+        row_page: 0,
+        expanded: nil,
         run: run,
         view: result_view(run.result),
         duration: duration(run),
@@ -342,6 +373,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     defp report_comparison(_run), do: nil
 
     defp result_view(nil), do: nil
+    defp result_view(%{test: %Tune.Evaluation{} = test}), do: result_view(test)
 
     defp result_view(%Tune.Evaluation{} = evaluation) do
       {labels, values} = score_series([{"Selected", evaluation.selected_score}])
@@ -393,54 +425,12 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         calls: call_count(Keyword.get(overrides, :calls, evaluation.calls)),
         tokens: Keyword.get(overrides, :usage, evaluation.usage)[:total] || 0,
         stop_reason: Keyword.get(overrides, :stop_reason, evaluation.stop_reason),
-        rows: Enum.map(evaluation.observations, &observation_row/1)
-      }
-    end
-
-    defp observation_row(observation) do
-      tune_case = observation.metadata[:case]
-
-      %{
-        id: observation.id,
-        status: observation.status,
-        score: observation.metadata[:selected_score] || first_score(observation.scores),
-        match: exact_match(observation),
-        input: tune_case && tune_case.input,
-        responses: response_texts(observation.prediction),
-        errors:
-          Enum.map(
-            Enum.reject([observation.error | Map.values(observation.score_errors)], &is_nil/1),
-            &error_message/1
-          ),
-        expected: tune_case && tune_case.expected,
-        output: observation.output
+        rows: evaluation.observations
       }
     end
 
     defp execution_label(:ok), do: "Completed"
     defp execution_label(status), do: status |> to_string() |> String.capitalize()
-
-    defp exact_match(%{status: :ok, scores: %{exact_match: score}}) when score == 1, do: "Match"
-
-    defp exact_match(%{status: :ok, scores: %{exact_match: score}}) when score == 0,
-      do: "Mismatch"
-
-    defp exact_match(_observation), do: "—"
-
-    defp inspect_full(value),
-      do: inspect(value, pretty: true, limit: :infinity, printable_limit: :infinity)
-
-    defp response_texts(nil), do: []
-
-    defp response_texts(prediction) do
-      for %{response: %ReqLLM.Response{} = response} <- prediction.steps,
-          text = ReqLLM.Response.text(response),
-          text not in [nil, ""],
-          do: text
-    end
-
-    defp first_score(scores) when map_size(scores) == 0, do: nil
-    defp first_score(scores), do: scores |> Map.values() |> List.first()
 
     defp call_count(calls) do
       calls

@@ -1,5 +1,5 @@
 defmodule Tune.UI.Recipes.SavedResponses do
-  @moduledoc "Scores a saved single-turn dataset with both retrieval judges."
+  @moduledoc "Scores a saved single-turn dataset with retrieval judges or deterministic reference scores."
   @behaviour Tune.UI.Recipe
 
   alias Tune.Input
@@ -8,6 +8,8 @@ defmodule Tune.UI.Recipes.SavedResponses do
 
   @schema Zoi.map(%{
             "model" => Zoi.string(),
+            "metric" =>
+              Zoi.enum(~w(retrieval faithfulness context_precision normalized_match token_f1)),
             "strategy_options" => Zoi.map() |> Zoi.nullable(),
             "limits" => Zoi.map() |> Zoi.nullable()
           })
@@ -19,12 +21,14 @@ defmodule Tune.UI.Recipes.SavedResponses do
   def label, do: "Saved responses"
 
   @impl true
-  def description, do: "Score saved answers for faithfulness and context precision."
+  def description,
+    do: "Score saved answers with model judges or compare them with reference text offline."
 
   @impl true
   def default_config do
     %{
       "model" => "openai:gpt-4o-mini",
+      "metric" => "retrieval",
       "strategy_options" => %{},
       "limits" => %{"model_calls" => 100}
     }
@@ -52,30 +56,46 @@ defmodule Tune.UI.Recipes.SavedResponses do
 
   def normalize_data(data), do: {:ok, data}
 
+  def local?(study), do: study.config["metric"] in ["normalized_match", "token_f1"]
+
   @impl true
   def build(study) do
-    judge = [model: study.config["model"]]
+    pipeline = Tune.replay(Map.get(study.data, :test, []))
 
-    with {:ok, faithfulness} <- Tune.Scores.Faithfulness.new(judge),
-         {:ok, precision} <- Tune.Scores.ContextPrecision.new(judge) do
-      limits =
-        Map.take(study.config["limits"], [
-          :model_calls,
-          :cases,
-          :deadline,
-          :row_timeout,
-          :row_calls,
-          :concurrency
-        ])
+    limits =
+      Map.take(study.config["limits"], [
+        :model_calls,
+        :cases,
+        :deadline,
+        :row_timeout,
+        :row_calls,
+        :concurrency
+      ])
 
-      pipeline =
-        Map.get(study.data, :test, [])
-        |> Tune.replay()
-        |> Tune.score(:faithfulness, faithfulness)
-        |> Tune.score(:context_precision, precision)
-
+    with {:ok, pipeline} <- score(pipeline, study.config["metric"], study.config["model"]) do
       {:ok, %{pipeline | limits: limits}}
     end
+  end
+
+  defp score(pipeline, "token_f1", _),
+    do: {:ok, Tune.score(pipeline, :token_f1, %Tune.Scores.Answer{metric: :f1})}
+
+  defp score(pipeline, "normalized_match", _),
+    do: {:ok, Tune.score(pipeline, :normalized_match, %Tune.Scores.Answer{})}
+
+  defp score(pipeline, "faithfulness", model) do
+    with {:ok, judge} <- Tune.Scores.Faithfulness.new(model: model),
+         do: {:ok, Tune.score(pipeline, :faithfulness, judge)}
+  end
+
+  defp score(pipeline, "context_precision", model) do
+    with {:ok, judge} <- Tune.Scores.ContextPrecision.new(model: model),
+         do: {:ok, Tune.score(pipeline, :context_precision, judge)}
+  end
+
+  defp score(pipeline, "retrieval", model) do
+    with {:ok, scored} <- score(pipeline, "faithfulness", model),
+         do: score(scored, "context_precision", model)
   end
 
   @impl true

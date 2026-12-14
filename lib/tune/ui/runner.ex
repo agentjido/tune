@@ -8,9 +8,10 @@ defmodule Tune.UI.Runner do
 
   @splits [:test, :validation, :train]
 
-  @spec start(Study.t(), :evaluate | :tune | :compare, keyword()) ::
+  @spec start(Study.t(), :evaluate | :tune | :compare | :verify, keyword()) ::
           {:ok, Tune.UI.Run.t()} | {:error, term()}
-  def start(%Study{} = study, mode, opts \\ []) when mode in [:evaluate, :tune, :compare] do
+  def start(%Study{} = study, mode, opts \\ [])
+      when mode in [:evaluate, :tune, :compare, :verify] do
     with {:ok, prepared, winner, split, attrs} <- prepare(study, mode, opts),
          {:ok, run} <- Store.create_run(study.id, mode, attrs) do
       case Task.Supervisor.start_child(Tune.UI.TaskSupervisor, fn ->
@@ -27,12 +28,19 @@ defmodule Tune.UI.Runner do
   end
 
   def available_splits(%Study{} = study) do
-    splits = if study.recipe == "saved_responses", do: [:test], else: @splits
+    splits = if study.recipe in ["saved_responses", "agent_traces"], do: [:test], else: @splits
     Enum.filter(splits, &(Map.get(study.data, &1, []) != []))
   end
 
   def latest_search(study_id) do
-    Enum.find(Store.list_runs(), &comparable_search?(&1, study_id))
+    Store.run_summaries()
+    |> Enum.find(fn run ->
+      run.study_id == study_id and run.mode == :tune and run.status in [:completed, :partial]
+    end)
+    |> case do
+      nil -> nil
+      run -> Store.get_run(run.id)
+    end
   end
 
   @spec cancel(String.t()) :: :ok
@@ -46,14 +54,21 @@ defmodule Tune.UI.Runner do
     end
   end
 
-  defp prepare(study, :evaluate, _opts) do
-    case available_splits(study) do
-      [split | _] -> {:ok, study, nil, split, %{}}
-      [] -> invalid("evaluation data is required")
+  defp prepare(study, :evaluate, opts) do
+    splits = available_splits(study)
+    chosen = Keyword.get(opts, :split, List.first(splits))
+
+    case Enum.find(splits, &(chosen in [&1, to_string(&1)])) do
+      nil -> invalid("evaluation data is required for the selected split")
+      split -> {:ok, study, nil, split, %{study_snapshot: study}}
     end
   end
 
-  defp prepare(study, :tune, _opts) do
+  defp prepare(%{recipe: recipe}, mode, _opts)
+       when recipe in ["saved_responses", "agent_traces"] and mode in [:tune, :verify],
+       do: invalid("saved outputs support evaluation only")
+
+  defp prepare(study, mode, _opts) when mode in [:tune, :verify] do
     {:ok, study, nil, nil, %{study_snapshot: %{study | data: %{}}}}
   end
 
@@ -100,7 +115,7 @@ defmodule Tune.UI.Runner do
               track(run_id, event)
             end,
             cancel: fn ->
-              Store.get_run(run_id).cancel_requested? or
+              Store.cancel_requested?(run_id) or
                 (previous_cancel != nil and previous_cancel.())
             end
         }
@@ -115,11 +130,24 @@ defmodule Tune.UI.Runner do
     kind, reason -> finish(run_id, {:error, {kind, reason}})
   end
 
+  def run_splits(%{data: data}, :verify, _split),
+    do: Enum.filter([:train, :validation, :test], &Map.has_key?(data, &1))
+
   def run_splits(%{runner: nil, data: data}, :tune, _split),
     do: Enum.filter([:train, :validation], &Map.has_key?(data, &1))
 
   def run_splits(_pipeline, :tune, _split), do: [:validation]
   def run_splits(_pipeline, _mode, split), do: [split]
+
+  defp terminal(pipeline, :verify, _winner, _split) do
+    with {:ok, report} <- Tune.verify(pipeline) do
+      case Tune.dump_verified(report) do
+        {:ok, artifact} -> {:ok, report, artifact}
+        :keep_baseline -> {:ok, report, nil}
+        {:error, error} -> {:error, error}
+      end
+    end
+  end
 
   defp terminal(pipeline, :tune, _winner, _split) do
     with {:ok, result} <- Tune.tune(pipeline) do
@@ -135,15 +163,12 @@ defmodule Tune.UI.Runner do
 
   defp terminal(pipeline, :evaluate, _winner, split), do: Tune.evaluate(pipeline, split)
 
-  defp track(id, %{event: :rows_evaluated, rows: rows}), do: increment(id, :rows, length(rows))
-  defp track(id, %{event: :candidate_evaluated}), do: increment(id, :candidates, 1)
-  defp track(id, %{event: :generation_evaluated}), do: increment(id, :generations, 1)
-  defp track(_id, _event), do: :ok
+  defp track(id, %{event: :rows_evaluated, rows: rows}),
+    do: Store.increment(id, :rows, length(rows))
 
-  defp increment(id, key, amount) do
-    progress = Store.get_run(id).progress
-    Store.update_run(id, %{progress: Map.update!(progress, key, &(&1 + amount))})
-  end
+  defp track(id, %{event: :candidate_evaluated}), do: Store.increment(id, :candidates, 1)
+  defp track(id, %{event: :generation_evaluated}), do: Store.increment(id, :generations, 1)
+  defp track(_id, _event), do: :ok
 
   defp finish(run_id, {:ok, result, artifact}), do: finish(run_id, {:ok, result, artifact, nil})
 
@@ -179,7 +204,8 @@ defmodule Tune.UI.Runner do
   end
 
   defp finish(run_id, {:error, error}) do
-    Store.update_run(run_id, %{status: :failed, error: error, finished_at: DateTime.utc_now()})
+    status = if Store.cancel_requested?(run_id), do: :cancelled, else: :failed
+    Store.update_run(run_id, %{status: status, error: error, finished_at: DateTime.utc_now()})
   end
 
   defp status(%{stop_reason: :cancelled}), do: :cancelled

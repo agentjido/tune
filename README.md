@@ -139,8 +139,8 @@ walks through each step and shows how to load the saved JSON.
   case.
 - **Preview** the exact Chat, JSON, or XML prompt before any model call.
 - **Export** learned values as versioned JSON artifacts.
-- **Experiment** in an optional local workbench with `mix tune.ui`
-  (experimental).
+- **Inspect** agent trials side by side, score saved answers, and verify an
+  Elixir search in the optional [local Workbench](guides/ui.md) with `mix tune.ui`.
 
 ## How it fits together
 

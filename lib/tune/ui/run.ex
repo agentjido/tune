@@ -23,12 +23,13 @@ defmodule Tune.UI.Run do
   @type t :: %__MODULE__{
           id: String.t(),
           study_id: String.t(),
-          mode: :evaluate | :tune | :compare,
+          mode: :evaluate | :tune | :compare | :verify,
           status: :queued | :running | :completed | :partial | :failed | :cancelled,
           result:
             Tune.Evaluation.t()
             | Tune.Result.t()
             | Tune.Comparison.t()
+            | %{required(:selected) => :baseline | :candidate, optional(atom()) => term()}
             | nil,
           artifact: Tune.Artifact.t() | nil,
           error: term(),
@@ -41,6 +42,51 @@ defmodule Tune.UI.Run do
           cancel_requested?: boolean(),
           progress: map()
         }
+  @doc false
+  def summary(run) do
+    study = run.study_snapshot
+    evidence = run.evidence || %{}
+    config = if study, do: study.config, else: %{}
+
+    %{
+      id: run.id,
+      study_id: run.study_id,
+      mode: run.mode,
+      status: run.status,
+      inserted_at: run.inserted_at,
+      name: evidence[:study_name] || (study && study.name) || run.study_id,
+      revision: recorded_revision(run, config),
+      splits: evidence[:splits] || [],
+      score: score(run.result),
+      partial_reason: partial_reason(run),
+      evaluation?: match?(%Tune.Evaluation{}, run.result)
+    }
+  end
+
+  defp recorded_revision(%{artifact: %{parameters: %{"threshold" => selected}}}, %{
+         "threshold" => start
+       })
+       when is_integer(start) and is_integer(selected) and start != selected,
+       do: "Threshold #{start} → #{selected}"
+
+  defp recorded_revision(_run, config), do: revision(config)
+
+  @doc false
+  def revision(%{"threshold" => n}) when is_integer(n), do: "Threshold #{n}"
+  def revision(%{"revision" => revision}) when is_binary(revision), do: revision
+
+  def revision(%{"metric" => metric} = config)
+      when metric in ["normalized_match", "token_f1"] and not is_map_key(config, "instructions"),
+      do: metric
+
+  def revision(%{"model" => model}) when is_binary(model), do: model
+  def revision(_), do: nil
+
+  defp score(%Tune.Evaluation{selected_score: score}), do: score
+  defp score(%Tune.Result{best: %{evaluation: %{selected_score: score}}}), do: score
+  defp score(%{test: %Tune.Evaluation{selected_score: score}}), do: score
+  defp score(_result), do: nil
+
   @doc false
   def partial_reason(%__MODULE__{status: :partial, result: %{stop_reason: reason}}), do: reason
 

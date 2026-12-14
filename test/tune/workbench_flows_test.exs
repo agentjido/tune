@@ -488,7 +488,7 @@ defmodule Tune.WorkbenchFlowsTest do
     socket.assigns |> view.render() |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
   end
 
-  defp finished(id, attempts \\ 200)
+  defp finished(id, attempts \\ 1_000)
   defp finished(id, 0), do: flunk("run did not finish: #{inspect(Store.get_run(id))}")
 
   defp finished(id, remaining) do

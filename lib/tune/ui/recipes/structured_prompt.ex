@@ -31,6 +31,9 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
   }
 
   @config_schema Zoi.map(%{
+                   "metric" => Zoi.enum(~w(exact_match normalized_match token_f1)),
+                   "assertion" => Zoi.enum(~w(none prefix suffix contains excludes)),
+                   "value" => Zoi.string(),
                    "instructions" => Zoi.string() |> Zoi.nullable(),
                    "input_name" => Input.nonblank_string(),
                    "output_name" => Input.nonblank_string(),
@@ -49,6 +52,8 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
                 id: Zoi.string() |> Zoi.nullable() |> Zoi.optional()
               })
 
+  def strategies, do: Map.keys(@strategies) |> Enum.sort()
+
   @impl true
   def id, do: "structured_prompt"
 
@@ -61,6 +66,9 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
   @impl true
   def default_config do
     %{
+      "metric" => "exact_match",
+      "assertion" => "none",
+      "value" => "",
       "instructions" => "Return the requested structured value.",
       "input_name" => "input",
       "output_name" => "output",
@@ -83,26 +91,21 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
              Map.merge(default_config(), config),
              "prompt settings"
            ),
+         :ok <- valid_scores(config),
          {:ok, limits} <- Limits.workbench(config["limits"] || %{}),
          {:ok, options} <- strategy_options(config["strategy_options"] || %{}) do
       {:ok,
        config
        |> Map.update!("input_name", &String.trim/1)
        |> Map.update!("output_name", &String.trim/1)
+       |> Map.put("value", if(config["assertion"] == "none", do: "", else: config["value"]))
        |> Map.put("strategy_options", options)
        |> Map.put("limits", limits)}
     end
   end
 
   @impl true
-  def normalize_data(data) do
-    Enum.reduce_while(data, {:ok, %{}}, fn {split, rows}, {:ok, acc} ->
-      case Tune.UI.RecipeInput.rows(rows, split, &normalize_row/1) do
-        {:ok, values} -> {:cont, {:ok, Map.put(acc, split, values)}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
-  end
+  def normalize_data(data), do: Tune.UI.RecipeInput.splits(data, &normalize_row/1)
 
   @impl true
   def build(%Study{config: config} = study) do
@@ -124,7 +127,7 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
         predictor
         |> Tune.new(model_options(config, adapter))
         |> put_data(study.data)
-        |> Tune.score(:exact_match, score(output_name), argument: :output, range: {0.0, 1.0})
+        |> score(config)
         |> Tune.search(strategy, Map.to_list(config["strategy_options"]))
 
       {:ok, %{pipeline | limits: config["limits"]}}
@@ -187,11 +190,70 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
   end
 
-  defp score(output_name) do
-    fn example, output ->
-      if output[output_name] == example.expected[output_name], do: 1.0, else: 0.0
+  defp valid_scores(config) do
+    cond do
+      config["assertion"] != "none" and String.trim(config["value"]) == "" ->
+        invalid("enter a value for the assertion")
+
+      config["output_type"] != "string" and
+          (config["metric"] != "exact_match" or config["assertion"] != "none") ->
+        invalid("choose exact match with no text assertion before switching to a non-text output")
+
+      true ->
+        :ok
     end
   end
+
+  defp score(pipeline, config) do
+    field = config["output_name"]
+    metric = config["metric"]
+
+    name =
+      %{
+        "exact_match" => :exact_match,
+        "normalized_match" => :normalized_match,
+        "token_f1" => :token_f1
+      }[metric]
+
+    scorer = fn row, output ->
+      expected = row.expected[field]
+      actual = output[field]
+
+      cond do
+        is_nil(expected) or is_nil(actual) ->
+          Input.invalid("missing expected or actual output for #{field}")
+
+        name == :exact_match ->
+          if actual == expected, do: 1.0, else: 0.0
+
+        true ->
+          mode = if name == :token_f1, do: :f1, else: :exact
+
+          Tune.Scores.Answer.score(
+            %Tune.Scores.Answer{metric: mode},
+            %{row | expected: expected},
+            actual
+          )
+      end
+    end
+
+    pipeline = Tune.score(pipeline, name, scorer, argument: :output, range: {0.0, 1.0})
+
+    case assertion(config["assertion"], config["value"]) do
+      nil ->
+        pipeline
+
+      {kind, value} ->
+        check = %Tune.Scores.Check{kind: kind, value: value, path: [field]}
+        pipeline |> Tune.score(:assertion, check) |> Tune.select(name)
+    end
+  end
+
+  defp assertion("none", _), do: nil
+  defp assertion("prefix", text), do: {:prefix, text}
+  defp assertion("suffix", text), do: {:suffix, text}
+  defp assertion("contains", text), do: {:contains_all, [text]}
+  defp assertion("excludes", text), do: {:contains_none, [text]}
 
   defp output_schema("string"), do: Zoi.string()
   defp output_schema("integer"), do: Zoi.integer()
