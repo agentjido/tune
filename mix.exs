@@ -149,6 +149,7 @@ defmodule Tune.MixProject do
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9.0", only: :dev, runtime: false},
       {:git_ops, "~> 2.12.4", only: :dev, runtime: false},
+      {:plumbline, path: "../plumbline", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
