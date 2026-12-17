@@ -177,7 +177,7 @@ defmodule Tune.MixProject do
 
     [
       {:req_llm, "~> 1.30"},
-      {:llm_db, "~> 2026.11.0"},
+      {:llm_db, "~> 2026.11.0 or ~> 2026.12.2"},
       {:zoi, "~> 0.19"},
       {:splode, "~> 0.3"},
       {:phoenix_playground, "~> 0.1.9", optional: true},
