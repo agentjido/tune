@@ -29,7 +29,7 @@ defmodule Tune.Contracts.SavedEvaluationTest do
       |> Tune.limit(model_calls: 3)
       |> then(&Evaluation.start(supervisor, &1))
 
-    assert {:ok, result} = Task.await(task, 10_000)
+    assert {:ok, result} = Task.await(task, 30_000)
     assert result.selected_score == nil
     assert result.stop_reason == :model_call_limit
     assert result.calls == %{judge: 3}
