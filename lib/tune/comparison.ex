@@ -17,6 +17,7 @@ defmodule Tune.Comparison do
   """
 
   alias Tune.Evaluation
+  alias Tune.Score.Mean
 
   @enforce_keys [:split, :case_ids, :rows, :metrics, :baseline, :challenger, :complete?]
   defstruct @enforce_keys
@@ -107,10 +108,7 @@ defmodule Tune.Comparison do
   defp classify(delta, :minimize) when delta < 0, do: :improved
   defp classify(_delta, _direction), do: :regressed
 
-  defp mean([], _key), do: nil
-
   defp mean(changes, key) do
-    sum = changes |> Enum.map(&Map.fetch!(&1, key)) |> Enum.sort() |> Enum.sum()
-    sum / length(changes)
+    changes |> Enum.map(&Map.fetch!(&1, key)) |> Mean.of()
   end
 end

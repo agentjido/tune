@@ -1,4 +1,4 @@
 [
   line_length: 98,
-  inputs: ["{mix,.formatter}.exs", "{config,lib,test,examples}/**/*.{ex,exs}"]
+  inputs: ["{mix,.formatter,.plumbline}.exs", "{checks,config,lib,test,examples}/**/*.{ex,exs}"]
 ]

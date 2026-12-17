@@ -13,6 +13,7 @@ defmodule Tune.MixProject do
       description: @description,
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      test_ignore_filters: ["test/plumbline/standard.exs"],
       deps: deps(),
       test_coverage: [
         ignore_modules: [~r/^Tune\.(Examples|TestSupport)\./],

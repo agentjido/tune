@@ -9,6 +9,7 @@ defmodule Tune.Evaluator do
   alias Tune.Prediction
   alias Tune.RunLimits
   alias Tune.Score
+  alias Tune.Score.Mean
   alias Tune.Score.Selector
   alias Tune.Score.Summary
 
@@ -411,7 +412,7 @@ defmodule Tune.Evaluator do
       name: score.name,
       direction: score.direction,
       count: length(values),
-      mean: mean(values),
+      mean: Mean.of(values),
       min: extrema(values, :min),
       max: extrema(values, :max),
       coverage: if(total == 0, do: 0.0, else: length(values) / total)
@@ -422,7 +423,7 @@ defmodule Tune.Evaluator do
     do: Enum.all?(observations, &(&1.status in [:ok, :error]))
 
   defp selected_mean(observations) do
-    observations |> Enum.map(& &1.metadata.selected_score) |> mean()
+    observations |> Enum.map(& &1.metadata.selected_score) |> Mean.of()
   end
 
   defp put_selection(observation, _scores, nil), do: %{observation | eligible?: false}
@@ -568,6 +569,4 @@ defmodule Tune.Evaluator do
   defp extrema([], _), do: nil
   defp extrema(values, :min), do: Enum.min(values)
   defp extrema(values, :max), do: Enum.max(values)
-  defp mean([]), do: nil
-  defp mean(values), do: Enum.sum(values) / length(values)
 end

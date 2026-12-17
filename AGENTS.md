@@ -16,8 +16,10 @@ The host application owns credentials, tools, side effects, and deployment.
 
 ## Authority
 
-- Do not commit, push, open pull requests, tag, build or publish Hex
-  packages, or change the license without an explicit request for that action.
+- Codex can commit and push checked changes within the assigned scope,
+  including on `main`. Leave unrelated work out of the commit.
+- Get explicit approval to open pull requests, tag, build or publish Hex
+  packages, or change the license.
 - Do not call live or paid provider APIs without explicit permission. Local
   Ollama or LM Studio runs are allowed when requested.
 - Preserve unrelated and uncommitted work.
