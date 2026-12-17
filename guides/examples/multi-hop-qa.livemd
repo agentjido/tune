@@ -10,7 +10,7 @@ The notebook runs offline with no credentials.
 
 ```elixir
 Mix.install([
-  {:tune, "~> 0.5.1"},
+  {:tune, "~> 0.6.0"},
   {:plug, "~> 1.20"}
 ])
 ```

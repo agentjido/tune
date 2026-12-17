@@ -11,7 +11,7 @@ strategy, so the notebook runs offline with no credentials and no model calls.
 
 ```elixir
 Mix.install([
-  {:tune, "~> 0.5.1"}
+  {:tune, "~> 0.6.0"}
 ])
 ```
 

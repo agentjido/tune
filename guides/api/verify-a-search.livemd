@@ -10,7 +10,7 @@ Open this notebook in Livebook. The first install needs access to Hex.
 
 ```elixir
 Mix.install([
-  {:tune, "~> 0.5.1"}
+  {:tune, "~> 0.6.0"}
 ])
 ```
 
