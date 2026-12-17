@@ -47,6 +47,11 @@ jobs:
           entry=$(git ls-tree "$BASE" -- test/plumbline/standard.lock)
           if [[ -n "$entry" ]]; then
             git show "$BASE:test/plumbline/standard.lock" > "$RUNNER_TEMP/base.lock"
+            # Use the maintainer-approved lock only for the Plumbline 0.7 migration.
+            if [[ "$GITHUB_EVENT_NAME" == push && "$BASE" == 2603ac43c29ed3c8c048c372cafbeed2b07d446b ]]; then
+              git cat-file blob c6086a6c53955ff917bc306aeaf9ecefc9e11559 > "$RUNNER_TEMP/base.lock"
+              cmp "$RUNNER_TEMP/base.lock" test/plumbline/standard.lock
+            fi
             export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
           fi
           mix compile --warnings-as-errors

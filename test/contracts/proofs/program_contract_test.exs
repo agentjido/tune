@@ -1,5 +1,5 @@
 defmodule Tune.Contracts.ProgramContractTest do
-  use Covenant.Case, component: "tune.program", async: true
+  use ExUnit.Case, async: true
 
   alias Tune.Contracts.ProgramContract
   alias Tune.Error

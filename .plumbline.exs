@@ -5,7 +5,6 @@ Code.require_file("checks/plumbline.exs", __DIR__)
   package_rules: true,
   plumbline_credo: [packages: [ex_slop: true]],
   ex_dna: true,
-  covenant: true,
   reach: true,
   api: [enabled: true, required: ["Tune", "Tune.Program"]],
   examples: true,

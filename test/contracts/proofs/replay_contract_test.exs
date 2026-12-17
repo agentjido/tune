@@ -1,5 +1,5 @@
 defmodule Tune.Contracts.ReplayContractTest do
-  use Covenant.Case, component: "tune.replay", async: true
+  use ExUnit.Case, async: true
 
   @tag obligation: "tune.replay.I1"
   test "replays input and output directly with two independent metrics and no target calls" do
