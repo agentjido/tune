@@ -36,6 +36,7 @@ defmodule Tune.Prediction do
     do: Enum.map(steps, &ReqLLM.Response.usage(&1.response))
 
   @doc false
+  @spec successful_models(t() | nil) :: [map()]
   def successful_models(%__MODULE__{metadata: %{responses: responses}}) do
     for %{model: model, role: role} <- responses,
         is_binary(model),
@@ -52,6 +53,7 @@ defmodule Tune.Prediction do
   def successful_models(nil), do: []
 
   @doc false
+  @spec response_model(term(), term()) :: String.t() | nil
   def response_model(%ReqLLM.Response{error: nil, model: model}, configured)
       when is_binary(model) and model != "" do
     with id when is_binary(id) <- configured,
@@ -77,6 +79,7 @@ defmodule Tune.Prediction do
   end
 
   @doc false
+  @spec call_usage(t() | nil) :: list()
   def call_usage(%__MODULE__{metadata: %{responses: responses}}),
     do: Enum.map(responses, & &1.usage)
 
@@ -84,10 +87,11 @@ defmodule Tune.Prediction do
   def call_usage(nil), do: []
 
   @doc false
+  @spec usage_totals(Enumerable.t()) :: {map(), number() | nil}
   def usage_totals(usages) do
     Enum.reduce(usages, {%{input: 0, output: 0, total: 0}, nil}, fn usage, {tokens, cost} ->
       usage = usage || %{}
-      amount = Map.get(usage, :total_cost) || Map.get(usage, "total_cost")
+      amount = usage_field(usage, :total_cost)
 
       tokens = %{
         input: tokens.input + token(usage, :input_tokens),
@@ -100,8 +104,10 @@ defmodule Tune.Prediction do
     end)
   end
 
+  defp usage_field(usage, key), do: Map.get(usage, key) || Map.get(usage, Atom.to_string(key))
+
   defp token(usage, key) do
-    case Map.get(usage, key) || Map.get(usage, Atom.to_string(key)) do
+    case usage_field(usage, key) do
       value when is_integer(value) -> value
       _ -> 0
     end

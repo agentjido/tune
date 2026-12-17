@@ -9,6 +9,8 @@ defmodule Tune.Scores.Check do
   @enforce_keys [:kind, :value]
   defstruct [:kind, :value, path: []]
 
+  @type t :: %__MODULE__{kind: atom(), value: term(), path: [String.t() | non_neg_integer()]}
+
   @impl true
   def score(%{kind: kind, value: expected, path: path}, _, output) do
     with {:ok, root} <- decode(kind, output),

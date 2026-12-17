@@ -23,8 +23,6 @@ defmodule Tune.Optimizers.BootstrapFewShotWithOptuna do
 
   @behaviour Tune.Search.ProgramStrategy
 
-  alias Tune.Optimizers.BootstrapFewShot
-  alias Tune.Optimizers.BootstrapFewShotWithRandomSearch
   alias Tune.Optimizers.ExampleSets
   alias Tune.Optimizers.Shared
   alias Tune.Optimizers.TPE
@@ -38,19 +36,10 @@ defmodule Tune.Optimizers.BootstrapFewShotWithOptuna do
   @options Zoi.keyword(@fields, unrecognized_keys: :error)
 
   @impl true
-  def init(opts) do
-    {own, boot} = Keyword.split(opts, Keyword.keys(@fields))
-
-    with {:ok, own} <- Shared.options(@options, own),
-         {:ok, boot} <- BootstrapFewShot.init(boot),
-         :ok <- BootstrapFewShotWithRandomSearch.require_accept(boot) do
-      {:ok, Map.merge(boot, own)}
-    end
-  end
+  def init(opts), do: ExampleSets.options(opts, @fields, @options)
 
   @impl true
-  def requirements(_config),
-    do: %{datasets: [:train, :validation], roles: [:teacher], model_calls?: true}
+  def requirements(_config), do: ExampleSets.requirements([:teacher])
 
   @impl true
   def compile(config, program, %Context{} = ctx) do

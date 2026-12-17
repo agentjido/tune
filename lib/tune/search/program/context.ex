@@ -29,6 +29,7 @@ defmodule Tune.Search.Program.Context do
 
   @type t :: %__MODULE__{}
 
+  @doc "Creates a strategy context with an existing study or initializes a new study."
   @spec new(keyword()) :: t()
   def new(opts) do
     %__MODULE__{
@@ -44,9 +45,11 @@ defmodule Tune.Search.Program.Context do
     }
   end
 
+  @doc "Checks whether the study has reached a stop condition."
   @spec exhausted?(t()) :: boolean()
   def exhausted?(%__MODULE__{study: study}), do: Study.exhausted?(study)
 
+  @doc "Checks the limits for the current evaluation mode."
   @spec evaluation_exhausted?(t()) :: boolean()
   def evaluation_exhausted?(ctx), do: Study.limit_reason(ctx.study, evaluation_mode(ctx)) != nil
 
@@ -55,24 +58,31 @@ defmodule Tune.Search.Program.Context do
   defp evaluation_mode(ctx),
     do: Study.callback_mode(ctx.study.budget, ctx.study.calls, ctx.scores)
 
+  @doc "Returns the remaining model calls, or nil if the budget is unlimited."
   @spec budget(t()) :: non_neg_integer() | nil
   def budget(%__MODULE__{study: study}), do: Study.remaining_model_calls(study)
 
+  @doc "Returns the recorded stop reason, or nil if none was recorded."
   @spec stop_reason(t()) :: atom() | nil
   def stop_reason(%__MODULE__{study: study}), do: Study.stop_reason(study)
 
+  @doc "Returns the seed used to initialize the study random state."
   @spec seed(t()) :: term()
   def seed(%__MODULE__{study: study}), do: study.seed
 
+  @doc "Returns the initial model call limit, or nil for an unlimited run."
   @spec max_model_calls(t()) :: non_neg_integer() | nil
   def max_model_calls(%__MODULE__{study: study}), do: study.max_model_calls
 
+  @doc "Returns the leading eligible candidate, or nil before one is available."
   @spec incumbent(t()) :: Tune.Candidate.t() | nil
   def incumbent(%__MODULE__{study: study}), do: Study.incumbent(study)
 
+  @doc "Returns the strategy notes stored in the study."
   @spec notes(t()) :: map()
   def notes(%__MODULE__{study: study}), do: Study.notes(study)
 
+  @doc "Runs a program in the given role and returns the updated context with its prediction or error."
   @spec run(t(), Program.t(), map(), atom()) ::
           {{:ok, Tune.Prediction.t()} | {:error, term()}, t()}
   def run(%__MODULE__{} = ctx, program, input, role) do
@@ -101,6 +111,7 @@ defmodule Tune.Search.Program.Context do
     end
   end
 
+  @doc "Requests a predictor proposal and returns the updated context with the outcome."
   @spec propose(t(), Tune.Predictor.t(), map(), atom()) :: {{:ok, map()} | {:error, term()}, t()}
   def propose(%__MODULE__{} = ctx, predictor, input, role \\ :proposal) do
     case run(ctx, predictor, input, role) do
@@ -109,6 +120,7 @@ defmodule Tune.Search.Program.Context do
     end
   end
 
+  @doc "Scores the program on the supplied cases within the remaining limits."
   @spec evaluate(t(), Program.t(), [Case.t()]) :: {Evaluation.t(), t()}
   def evaluate(%__MODULE__{} = ctx, program, cases) do
     mode = evaluation_mode(ctx)
@@ -144,11 +156,13 @@ defmodule Tune.Search.Program.Context do
     end
   end
 
+  @doc "Scores the program on the validation split."
   @spec evaluate_validation(t(), Program.t()) :: {Evaluation.t(), t()}
   def evaluate_validation(%__MODULE__{} = ctx, program) do
     evaluate(ctx, program, ctx.validation)
   end
 
+  @doc "Records a program candidate and returns its ID and the updated context."
   @spec consider(t(), Program.t(), Evaluation.t() | nil, map()) :: {String.t(), t()}
   def consider(%__MODULE__{} = ctx, program, evaluation, metadata \\ %{}) do
     {:ok, parameters} =
@@ -168,10 +182,12 @@ defmodule Tune.Search.Program.Context do
     {candidate.id, %{ctx | study: study}}
   end
 
+  @doc "Builds the search result from the selected value and parameters."
   @spec result(t(), term(), map(), keyword()) :: Tune.Result.t()
   def result(%__MODULE__{} = ctx, value, parameters, opts \\ []),
     do: Study.result(ctx.study, value, parameters, opts)
 
+  @doc "Returns the leading program or an error when no candidate is eligible."
   @spec best(t()) :: {:ok, Program.t(), t()} | {:error, Exception.t(), t()}
   def best(%__MODULE__{} = ctx) do
     case Study.incumbent(ctx.study) do
@@ -186,37 +202,44 @@ defmodule Tune.Search.Program.Context do
     end
   end
 
+  @doc "Records why the strategy stopped and returns the updated context."
   @spec stop(t(), atom()) :: t()
   def stop(%__MODULE__{} = ctx, reason), do: %{ctx | study: Study.stop(ctx.study, reason)}
 
+  @doc "Stores a strategy note under the supplied key."
   @spec note(t(), atom(), term()) :: t()
   def note(%__MODULE__{} = ctx, key, value),
     do: %{ctx | study: Study.note(ctx.study, key, value)}
 
+  @doc "Draws a zero-based index below the bound and returns the updated context."
   @spec uniform(t(), pos_integer()) :: {non_neg_integer(), t()}
   def uniform(%__MODULE__{} = ctx, n) do
     {value, study} = Study.uniform(ctx.study, n)
     {value, %{ctx | study: study}}
   end
 
+  @doc "Draws a uniform random float and returns the updated context."
   @spec random(t()) :: {float(), t()}
   def random(%__MODULE__{} = ctx) do
     {value, study} = Study.random(ctx.study)
     {value, %{ctx | study: study}}
   end
 
+  @doc "Permutes the list using the study random state."
   @spec shuffle(t(), list()) :: {list(), t()}
   def shuffle(%__MODULE__{} = ctx, list) do
     {value, study} = Study.shuffle(ctx.study, list)
     {value, %{ctx | study: study}}
   end
 
+  @doc "Samples entries without replacement using the study random state."
   @spec sample(t(), list(), non_neg_integer()) :: {list(), t()}
   def sample(%__MODULE__{} = ctx, list, count) do
     {value, study} = Study.sample(ctx.study, list, count)
     {value, %{ctx | study: study}}
   end
 
+  @doc "Builds an exception for the specified run limit."
   @spec limit_error(atom()) :: Exception.t()
   def limit_error(reason \\ :budget_exhausted) do
     {limit, message} =
@@ -231,6 +254,7 @@ defmodule Tune.Search.Program.Context do
     Error.Execution.LimitReached.exception(limit: limit, message: message)
   end
 
+  @doc "Scores a prediction against its case and updates the study accounting."
   @spec score(t(), Case.t(), Tune.Prediction.t()) ::
           {{:ok, %{score: number(), feedback: String.t() | nil}} | {:error, term()}, t()}
   def score(%__MODULE__{} = ctx, %Case{} = tune_case, prediction) do

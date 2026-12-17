@@ -4,6 +4,7 @@ defmodule Tune.Artifact.Generic do
   alias Tune.CanonicalJSON
   alias Tune.Error
 
+  @doc "Converts parameter keys and values to the artifact format."
   @spec project(map()) :: {:ok, map()} | {:error, Exception.t()}
   def project(parameters) when is_map(parameters) do
     with true <- Enum.all?(Map.keys(parameters), &(is_atom(&1) or is_binary(&1))),
@@ -20,6 +21,7 @@ defmodule Tune.Artifact.Generic do
     end
   end
 
+  @doc "Identifies the parameter layout required by an artifact."
   @spec target_fingerprint(map()) :: String.t()
   def target_fingerprint(parameters) do
     parameters
@@ -29,6 +31,7 @@ defmodule Tune.Artifact.Generic do
     |> Base.encode16(case: :lower)
   end
 
+  @doc "Validates the target fingerprint before restoring learned parameters."
   @spec apply(map(), map(), String.t()) :: {:ok, map()} | {:error, Exception.t()}
   def apply(fresh_target, parameters, fingerprint) when is_map(fresh_target) do
     fields =
@@ -58,6 +61,7 @@ defmodule Tune.Artifact.Generic do
   def apply(_fresh_target, _parameters, _fingerprint),
     do: invalid("a generic artifact requires a map or struct target")
 
+  @doc "Identifies the target shape for a genome replacement."
   @spec genome_fingerprint(term()) :: String.t()
   def genome_fingerprint(value) do
     type =
@@ -70,6 +74,7 @@ defmodule Tune.Artifact.Generic do
     :crypto.hash(:sha256, type) |> Base.encode16(case: :lower)
   end
 
+  @doc "Checks the target and returns the stored replacement genome."
   @spec apply_genome(term(), map(), String.t()) :: {:ok, term()} | {:error, Exception.t()}
   def apply_genome(fresh_target, %{"genome" => replacement}, fingerprint) do
     if genome_fingerprint(fresh_target) == fingerprint and
@@ -95,6 +100,7 @@ defmodule Tune.Artifact.Generic do
   defp value_contract(_value), do: "unsupported"
 
   @doc false
+  @spec json_safe?(term()) :: boolean()
   def json_safe?(value) when is_map(value) and not is_struct(value),
     do:
       Enum.all?(value, fn {key, item} ->

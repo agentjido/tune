@@ -9,6 +9,7 @@ defmodule Tune.Space.Integer do
 
   @type t :: %__MODULE__{min: integer(), max: integer(), step: pos_integer()}
 
+  @doc "Builds a stepped integer space from the first value to the last."
   @spec new(integer(), integer(), integer()) :: {:ok, t()} | {:error, Exception.t()}
   def new(first, last, step) when (last - first) * step < 0,
     do: invalid("integer range is empty")

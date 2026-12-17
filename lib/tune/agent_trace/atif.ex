@@ -7,6 +7,8 @@ defmodule Tune.AgentTrace.ATIF do
   @gaps ~w(unmatched_tool_result uncaptured_tool_arguments uncaptured_model_request uncaptured_model_response)
   @max_steps 512
 
+  @doc "Converts an ATIF trace into a case with tool call evidence and execution status."
+  @spec import_row(term(), map(), map()) :: {:ok, map()} | {:error, Exception.t()}
   def import_row(trace, row, statuses) when is_map(row) and is_map(statuses) do
     with :ok <- AgentTrace.unambiguous(row),
          %{"schema_version" => "ATIF-v1.8", "session_id" => session, "steps" => [_ | _] = steps} <-

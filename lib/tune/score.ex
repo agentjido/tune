@@ -35,6 +35,7 @@ defmodule Tune.Score do
              unrecognized_keys: :error
            )
 
+  @doc "Evaluates the supplied output or prediction against a case and reports the score or error."
   @callback score(struct(), Tune.Case.t(), term()) ::
               number()
               | map()
@@ -42,6 +43,7 @@ defmodule Tune.Score do
               | {:error, term()}
               | {:error, term(), map()}
 
+  @doc "Returns true if this metric can spend part of the model call budget."
   @callback model_calls?(struct()) :: boolean()
 
   @optional_callbacks model_calls?: 1
@@ -186,6 +188,7 @@ defmodule Tune.Score do
   defp valid_metadata?(_metadata), do: false
 
   @doc false
+  @spec valid_calls?(term()) :: boolean()
   def valid_calls?(calls) when is_map(calls) and not is_struct(calls) do
     Enum.all?(calls, fn {role, count} ->
       is_atom(role) and role not in [nil, true, false] and is_integer(count) and count >= 0

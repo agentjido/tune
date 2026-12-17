@@ -20,6 +20,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     slot(:action)
     slot(:inner_block, required: true)
 
+    @spec shell(map()) :: Phoenix.LiveView.Rendered.t()
     def shell(assigns) do
       assigns = assign(assigns, :pages, @pages)
 
@@ -80,6 +81,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:rest, :global, include: ~w(type disabled form name value))
     slot(:inner_block, required: true)
 
+    @spec action(map()) :: Phoenix.LiveView.Rendered.t()
     def action(assigns) do
       assigns =
         assign(
@@ -98,6 +100,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:current, :atom, required: true)
     slot(:inner_block, required: true)
 
+    @spec study_shell(map()) :: Phoenix.LiveView.Rendered.t()
     def study_shell(assigns) do
       ~H"""
       <.shell title={@study.name} active="studies" subtitle={recipe_label(@study.recipe) <> " · " <> @study.id}>
@@ -114,6 +117,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:study, :map, required: true)
     attr(:current, :atom, required: true)
 
+    @spec study_steps(map()) :: Phoenix.LiveView.Rendered.t()
     def study_steps(assigns) do
       links = [
         {:overview, "Overview", ""},
@@ -140,8 +144,12 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       """
     end
 
+    @doc "Checks whether the recipe evaluates saved responses or agent traces."
+    @spec replay?(map()) :: boolean()
     def replay?(study), do: study.recipe in ["saved_responses", "agent_traces"]
 
+    @doc "Returns the registered recipe label or its ID if unavailable."
+    @spec recipe_label(String.t()) :: String.t()
     def recipe_label(id) do
       case Tune.UI.Registry.fetch(id) do
         {:ok, module} -> module.label()
@@ -149,6 +157,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       end
     end
 
+    @doc "Collects the models, scores and limits shown before a run."
+    @spec run_setup(map(), atom()) :: map()
     def run_setup(study, mode) do
       with {:ok, recipe} <- Tune.UI.Registry.fetch(study.recipe),
            {:ok, pipeline} <- recipe.build(study) do
@@ -168,6 +178,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:setup, :map, required: true)
     attr(:counts, :map, default: %{})
 
+    @spec setup_details(map()) :: Phoenix.LiveView.Rendered.t()
     def setup_details(assigns) do
       ~H"""
       <p :if={@setup.error} class="text-sm" role="alert">{error_message(@setup.error)}</p>
@@ -192,6 +203,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       """
     end
 
+    @doc "Describes the source run and settings for a comparison."
+    @spec comparison_setup(map() | nil, map()) :: map() | nil
     def comparison_setup(nil, _study), do: nil
 
     def comparison_setup(source, study) do
@@ -206,6 +219,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     attr(:comparison, :map, required: true)
 
+    @spec compare_form(map()) :: Phoenix.LiveView.Rendered.t()
     def compare_form(assigns) do
       ~H"""
       <section class="card mb-6 rounded-lg border border-gray-700 bg-white/[0.02]">
@@ -233,6 +247,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:artifact, :map, required: true)
     attr(:id, :string, required: true)
 
+    @spec learned_values(map()) :: Phoenix.LiveView.Rendered.t()
     def learned_values(assigns) do
       ~H"""
       <div id={@id} class="mt-2 flex min-w-0 flex-wrap gap-x-5 gap-y-2 font-mono text-sm wrap-anywhere">
@@ -252,6 +267,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:labels, :list, required: true)
     attr(:values, :list, required: true)
 
+    @spec chart(map()) :: Phoenix.LiveView.Rendered.t()
     def chart(assigns) do
       {min, max} = Enum.min_max([0 | assigns.values])
 
@@ -275,9 +291,13 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       """
     end
 
+    @doc "Formats an exception or other failure for display."
+    @spec error_message(term()) :: String.t()
     def error_message(error) when is_exception(error), do: Exception.message(error)
     def error_message(error), do: inspect(error, pretty: true, limit: 20)
 
+    @doc "Lists model names available for selection in the workbench."
+    @spec known_models() :: [String.t()]
     def known_models do
       study_models =
         Tune.UI.Store.list_studies()

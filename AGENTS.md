@@ -27,13 +27,21 @@ The host application owns credentials, tools, side effects, and deployment.
 Run Mix commands from the repository root.
 
 - `mix deps.get` - Install dependencies
-- `mix test` - Run all tests with scripted responses
+- `mix test` - Run ordinary tests and properties with scripted responses
+- Use Elixir 1.20 and the Hex release of Plumbline. Run `mix plumbline.ci`,
+  then `mix plumbline` and `mix plumbline.climb`. Fix the first failure and repeat.
+  Keep the sibling Plumbline checkout intact.
+  See the [reference run](docs/progress/2026-12-15-plumbline-reference.md).
+- `mix plumbline --only coverage --agent` - Rank missed source lines in JSON.
+  Omit `--agent` for a text report. Native Mix sets the CI result.
+- `mix coverage.json` - Export local ExCoveralls data for external analysis.
+  Keep the report local. It includes source code.
+- `mix test test/perf --only bench --only load` - Check local replay timing and load
 - `mix test test/tune/grid_search_test.exs` - Run one test file
 - `mix test.examples` - Run the offline example suite under `test/examples/`
 - `mix quality` or `mix q` - Format check, `compile --warnings-as-errors`,
   `credo --strict`, and `dialyzer`
-- `mix docs` - Build ExDoc output in `doc/`
-- `bash .github/scripts/check-docs.sh` - Verify generated docs and README links
+- `mix docs --warnings-as-errors` - Build ExDoc output in `doc/`
 - `mix tune.ui` - Start the optional local workbench (needs Phoenix Playground)
 
 Default checks need no credentials and make no live provider calls.
@@ -117,10 +125,11 @@ Default checks need no credentials and make no live provider calls.
 
 ## Release Hygiene
 
-- Use Conventional Commits, such as `fix(runtime): record token usage`. CI
-  checks new commit messages. Use `feat` for public API additions and `!` or a
+- Use Conventional Commits, such as `fix(runtime): record token usage`.
+  Use `feat` for public API additions and `!` or a
   `BREAKING CHANGE` footer for breaking changes.
 - Do not modify `CHANGELOG.md` or `@version` in `mix.exs` by hand. GitOps
-  generates them, and the versioned example links, in the release pull request.
+  updates them, the installation examples, and the versioned example links
+  in the release commit.
 - Follow [docs/releasing.md](docs/releasing.md). GitHub Actions creates the
   tag, publishes to Hex, and creates the GitHub Release.

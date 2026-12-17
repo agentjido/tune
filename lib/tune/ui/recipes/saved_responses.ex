@@ -56,6 +56,8 @@ defmodule Tune.UI.Recipes.SavedResponses do
 
   def normalize_data(data), do: {:ok, data}
 
+  @doc "Checks whether the selected metric can run without a model."
+  @spec local?(map()) :: boolean()
   def local?(study), do: study.config["metric"] in ["normalized_match", "token_f1"]
 
   @impl true

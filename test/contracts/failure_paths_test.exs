@@ -1,26 +1,12 @@
 defmodule Tune.Contracts.FailurePathsTest do
   use ExUnit.Case, async: true
 
+  alias Tune.Contracts.ProgramContract
   alias Tune.Error
   alias Tune.Examples.Support.Transport
   alias Tune.ModelConfig
   alias Tune.Predictor
-  alias Tune.Program
   alias Tune.Result
-
-  defmodule ProgramContract do
-    @behaviour Tune.Program
-    defstruct [:signature, :parameters, :invoke, write: :apply]
-
-    def signature(program), do: program.signature
-    def parameters(program), do: program.parameters
-    def put_parameters(%{write: :ignore} = program, _values), do: program
-    def put_parameters(%{write: :wrong_type}, _values), do: :invalid
-    def put_parameters(%{write: :corrupt} = program, _values), do: %{program | parameters: []}
-    def put_parameters(program, values), do: %{program | parameters: values}
-    def call(%{invoke: nil}, _inputs, execution), do: {:ok, %{}, execution}
-    def call(%{invoke: invoke}, inputs, execution), do: invoke.(inputs, execution)
-  end
 
   defmodule MatchScore do
     def score(row, actual), do: {:ok, if(actual == row.expected, do: 1, else: 0)}
@@ -548,48 +534,6 @@ defmodule Tune.Contracts.FailurePathsTest do
     assert {:ok, prepared} = Tune.preview(study, {"prompt", input})
     assert prepared.inputs == %{"question" => "question"}
     assert Transport.requests(stub) == []
-  end
-
-  test "program callback contract errors identify invalid declarations and failed writes", %{
-    predictor: predictor
-  } do
-    program = %ProgramContract{
-      signature: predictor.signature,
-      parameters: %{"root" => predictor}
-    }
-
-    assert {:error, %Error.Execution.Callback{message: message}} =
-             Program.signature(%{program | signature: :bad})
-
-    assert message =~ "return a Signature"
-    assert {:error, %Error.Execution.Callback{}} = Program.signature(:not_a_program)
-    assert {:error, %Error.Execution.Callback{}} = Program.signature(~D[2026-01-01])
-    assert {:error, %Error.Execution.Callback{}} = Program.parameters(:not_a_program)
-
-    for {parameters, expected} <- [
-          {[], "must return a map"},
-          {%{root: predictor}, "invalid entry"}
-        ] do
-      assert {:error, %Error.Execution.Callback{message: message}} =
-               Program.parameters(%{program | parameters: parameters})
-
-      assert message =~ expected
-    end
-
-    assert {:ok, revised} = Predictor.put_instructions(predictor, "Use the revised wording.")
-
-    for {mode, expected} <- [
-          {:ignore, "did not apply every value"},
-          {:corrupt, "must return a map"},
-          {:wrong_type, "must return a"}
-        ] do
-      assert {:error, %Error.Execution.Callback{message: message}} =
-               Program.replace_parameters(%{program | write: mode}, %{"root" => revised})
-
-      assert message =~ expected
-    end
-
-    assert program.parameters == %{"root" => predictor}
   end
 
   test "direct predictor calls validate inputs and keep truncated response evidence", %{

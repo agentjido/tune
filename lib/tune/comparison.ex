@@ -33,6 +33,7 @@ defmodule Tune.Comparison do
         }
 
   @doc false
+  @spec build(atom(), list(), list(), Tune.Evaluation.t(), Tune.Evaluation.t()) :: t()
   def build(split, cases, scores, baseline, challenger) do
     originals = Map.new(baseline.observations, &{&1.id, &1})
     winners = Map.new(challenger.observations, &{&1.id, &1})

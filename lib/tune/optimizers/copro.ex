@@ -51,6 +51,9 @@ defmodule Tune.Optimizers.COPRO do
   end
 
   @doc false
+  @spec search(map(), Tune.Program.t(), list(), Tune.Search.Program.Context.t()) ::
+          {:ok, Tune.Program.t(), Tune.Search.Program.Context.t()}
+          | {:error, Exception.t(), Tune.Search.Program.Context.t()}
   def search(config, program, names, ctx) do
     {evaluation, ctx} = Context.evaluate_validation(ctx, program)
 

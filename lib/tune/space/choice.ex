@@ -9,6 +9,7 @@ defmodule Tune.Space.Choice do
 
   @type t :: %__MODULE__{values: [term()]}
 
+  @doc "Builds a search space from the supplied alternatives."
   @spec new(list()) :: {:ok, t()} | {:error, Exception.t()}
   def new([]), do: invalid("a choice space cannot be empty")
   def new(values) when is_list(values), do: {:ok, %__MODULE__{values: Enum.uniq(values)}}

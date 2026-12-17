@@ -37,6 +37,7 @@ defmodule Tune.Optimizers.Reflective do
         }
 
   @doc false
+  @spec options(keyword()) :: Zoi.schema()
   def options(fields) do
     Zoi.keyword(
       fields ++
@@ -52,6 +53,7 @@ defmodule Tune.Optimizers.Reflective do
     )
   end
 
+  @doc "Runs the reflection search with the supplied strategy and evaluation context."
   @spec run(map(), map(), [component()], Context.t()) ::
           {:ok, map(), Context.t()} | {:error, term(), Context.t()}
   def run(config, program, components, ctx) do

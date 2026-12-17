@@ -5,6 +5,8 @@ defmodule Tune.UI.Inspection do
   alias Tune.Evaluation
   alias Tune.UI.Run
 
+  @doc "Aligns two evaluation runs and marks incomplete comparisons."
+  @spec pair(term(), term()) :: {:ok, map()} | {:error, String.t()}
   def pair(
         %Run{mode: :evaluate, result: %Evaluation{} = a} = left,
         %Run{mode: :evaluate, result: %Evaluation{} = b} = right
@@ -19,6 +21,8 @@ defmodule Tune.UI.Inspection do
 
   def pair(_, _), do: {:error, "Select two finished evaluations."}
 
+  @doc "Checks whether two runs can be compared by case."
+  @spec comparable?(term(), term()) :: boolean()
   def comparable?(
         %Run{mode: :evaluate, result: %Evaluation{} = a} = left,
         %Run{mode: :evaluate, result: %Evaluation{} = b} = right
@@ -80,6 +84,8 @@ defmodule Tune.UI.Inspection do
     {row.input, row.expected, row.metadata[:group]}
   end
 
+  @doc "Groups comparison trials by case and orders them by trial number."
+  @spec cases(map()) :: [map()]
   def cases(report) do
     trials =
       Enum.map(report.case_ids, fn key ->
@@ -123,6 +129,8 @@ defmodule Tune.UI.Inspection do
 
   defp identity(_, key), do: {key, 1}
 
+  @doc "Returns the first trial that matches the selected outcome."
+  @spec matching_trial(map(), term(), map(), String.t()) :: map() | nil
   def matching_trial(entry, status, report, recipe) do
     Enum.find(entry.trials, &matches?(&1, status, report, recipe))
   end
@@ -152,6 +160,8 @@ defmodule Tune.UI.Inspection do
   defp title(text) when is_binary(text), do: text
   defp title(other), do: inspect(other, limit: 5, printable_limit: 140)
 
+  @doc "Classifies one observation using the recipe scoring rules."
+  @spec verdict(map() | nil, String.t()) :: atom()
   def verdict(nil, _), do: :missing
   def verdict(%{status: state}, _) when state != :ok, do: state
   def verdict(%{score_errors: errors}, _) when map_size(errors) > 0, do: :error
@@ -178,8 +188,12 @@ defmodule Tune.UI.Inspection do
   defp binary_verdict(score) when score == 0, do: :fail
   defp binary_verdict(_), do: :scored
 
+  @doc "Formats the outcome counts for an evaluation."
+  @spec summary(map(), String.t()) :: String.t()
   def summary(evaluation, recipe), do: summary_from(evaluation.observations, recipe)
 
+  @doc "Counts passing observations or reports the total for ungraded results."
+  @spec summary_from(list(), String.t()) :: String.t()
   def summary_from(observations, recipe) do
     counts = Enum.frequencies_by(observations, &verdict(&1, recipe))
     total = length(observations)

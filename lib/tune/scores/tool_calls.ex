@@ -10,6 +10,8 @@ defmodule Tune.Scores.ToolCalls do
 
   defstruct metric: :accuracy, ordered: true, arguments: false
 
+  @type t :: %__MODULE__{metric: :accuracy | :f1, ordered: boolean(), arguments: boolean()}
+
   @impl true
   def score(%{metric: metric, ordered: ordered, arguments: args}, row, output)
       when metric in [:accuracy, :f1] and is_boolean(ordered) and is_boolean(args) do

@@ -1,6 +1,7 @@
 defmodule Tune.CanonicalJSON do
   @moduledoc false
 
+  @doc "Encodes a value with deterministic object key order."
   @spec encode!(term()) :: String.t()
   def encode!(value), do: value |> encode() |> IO.iodata_to_binary()
 

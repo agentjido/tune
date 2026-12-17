@@ -7,6 +7,8 @@ defmodule Tune.Scores.Classification do
   alias Tune.Score.Judge
   defstruct []
 
+  @type t :: %__MODULE__{}
+
   @impl true
   def score(_, row, output) do
     with {:ok, expected} <- Judge.text(row.expected, :label),
@@ -16,6 +18,7 @@ defmodule Tune.Scores.Classification do
   end
 
   @doc "Summarizes a nonempty list of {expected, predicted} string pairs."
+  @spec report(list()) :: {:ok, map()} | {:error, Exception.t()}
   def report([_ | _] = pairs) do
     if Enum.all?(pairs, &valid?/1) do
       {actual, predicted} = Enum.unzip(pairs)

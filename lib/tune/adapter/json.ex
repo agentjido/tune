@@ -21,7 +21,6 @@ defmodule Tune.Adapter.JSON do
 
   alias ReqLLM.Context
   alias Tune.Adapter.Text
-  alias Tune.Error
   alias Tune.Signature
 
   @fence ~r/\A```(?:json)?[ \t]*\n(.*)\n```\z/s
@@ -33,16 +32,16 @@ defmodule Tune.Adapter.JSON do
         {:ok, [mode: mode]}
 
       {[mode: mode], []} ->
-        option_error(:mode, "must be :text or :structured, got: #{inspect(mode)}")
+        Text.option_error(:mode, "must be :text or :structured, got: #{inspect(mode)}")
 
       {[], []} ->
-        option_error(:mode, "is required")
+        Text.option_error(:mode, "is required")
 
       {_, [{key, _} | _]} ->
-        option_error(key, "unknown JSON adapter option")
+        Text.option_error(key, "unknown JSON adapter option")
 
       {_, []} ->
-        option_error(:mode, "is given more than once")
+        Text.option_error(:mode, "is given more than once")
     end
   end
 
@@ -68,7 +67,7 @@ defmodule Tune.Adapter.JSON do
     do: take_outputs(signature, object, object)
 
   def parse(%Signature{}, reply, _opts),
-    do: parse_error("unsupported reply #{inspect(reply)}", nil, reply)
+    do: Text.parse_error("unsupported reply #{inspect(reply)}", nil, reply)
 
   defp output(_signature, :text), do: ReqLLM.Output.text()
 
@@ -138,8 +137,8 @@ defmodule Tune.Adapter.JSON do
 
     case JSON.decode(body) do
       {:ok, %{} = object} -> {:ok, object}
-      {:ok, _other} -> parse_error("the reply is not a JSON object", nil, text)
-      {:error, _} -> parse_error("the reply is not valid JSON", nil, text)
+      {:ok, _other} -> Text.parse_error("the reply is not a JSON object", nil, text)
+      {:error, _} -> Text.parse_error("the reply is not valid JSON", nil, text)
     end
   end
 
@@ -150,14 +149,9 @@ defmodule Tune.Adapter.JSON do
           {:cont, {:ok, Map.put(acc, field.name, value)}}
 
         :error ->
-          {:halt, parse_error("missing output field #{inspect(field.name)}", field.name, reply)}
+          {:halt,
+           Text.parse_error("missing output field #{inspect(field.name)}", field.name, reply)}
       end
     end)
   end
-
-  defp parse_error(message, field, reply),
-    do: {:error, Error.Output.Parse.exception(message: message, field: field, reply: reply)}
-
-  defp option_error(option, message),
-    do: {:error, Error.Invalid.Option.exception(option: option, message: message)}
 end

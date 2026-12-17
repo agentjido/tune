@@ -1,6 +1,7 @@
 defmodule Tune.JSON do
   @moduledoc false
 
+  @doc "Encodes a JSON object and raises on invalid data."
   @spec encode_object!([{String.Chars.t(), term()}]) :: String.t()
   def encode_object!(pairs) when is_list(pairs) do
     pairs
@@ -9,9 +10,11 @@ defmodule Tune.JSON do
     |> then(&IO.iodata_to_binary([?{, &1, ?}]))
   end
 
+  @doc "Encodes a value as indented JSON."
   @spec pretty_encode!(term()) :: String.t()
   def pretty_encode!(value), do: value |> pretty(0) |> IO.iodata_to_binary()
 
+  @doc "Encodes a JSON object with indentation for display."
   @spec pretty_encode_object!([{String.Chars.t(), term()}]) :: String.t()
   def pretty_encode_object!(pairs) when is_list(pairs), do: pretty_object(pairs, 0)
 

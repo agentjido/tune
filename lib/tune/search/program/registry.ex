@@ -19,6 +19,7 @@ defmodule Tune.Search.Program.Registry do
     ensemble: Tune.Optimizers.Ensemble
   }
 
+  @doc "Resolves a strategy tag or module and returns nil for an unknown strategy."
   @spec fetch(atom() | module()) :: module() | nil
   def fetch(module) when is_atom(module) do
     if Code.ensure_loaded?(module) and function_exported?(module, :compile, 3),
@@ -26,6 +27,7 @@ defmodule Tune.Search.Program.Registry do
       else: Map.get(@strategies, module)
   end
 
+  @doc "Lists the built-in strategy tags."
   @spec tags() :: [atom()]
   def tags, do: Map.keys(@strategies)
 end

@@ -2,11 +2,15 @@ defmodule Tune.Suite.Report do
   @moduledoc false
   alias Tune.Score.Judge
 
+  @doc "Returns the most severe check outcome, with errors first."
+  @spec status(list()) :: :error | :incomplete | :fail | :pass
   def status(checks) do
     values = Enum.map(checks, & &1.status)
     Enum.find([:error, :incomplete, :fail], :pass, &(&1 in values))
   end
 
+  @doc "Aggregates trial outcomes by case and group and calculates the suite budget."
+  @spec summarize(list(), atom(), term(), keyword()) :: map()
   def summarize(rows, mode, signature, opts) do
     cases =
       rows
@@ -58,6 +62,8 @@ defmodule Tune.Suite.Report do
   defp pass?(t, :majority), do: 2 * t.passes > t.trials
   defp pass?(t, {:minimum, fraction}), do: t.passes / t.trials >= fraction
 
+  @doc "Pairs matching trials from two compatible suite reports."
+  @spec compare(map(), map()) :: {:ok, map()} | {:error, term()}
   def compare(left, right) do
     with {:ok, a} <- index(left),
          {:ok, b} <- index(right),

@@ -9,8 +9,17 @@ defmodule Tune.Scores.Semantic do
 
   @enforce_keys [:metric, :embedding]
   defstruct [:metric, :embedding, :generator, :questions]
+
+  @type t :: %__MODULE__{
+          metric: :similarity | :relevancy,
+          embedding: map(),
+          generator: map() | nil,
+          questions: 1..5
+        }
   @schema Zoi.object(%{"questions" => Zoi.array(Zoi.string())})
 
+  @doc "Configures embedding similarity or answer relevancy scoring."
+  @spec new(atom(), keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(metric, opts) when metric in [:similarity, :relevancy] do
     with true <- Keyword.keyword?(opts),
          {:ok, embedding} <- Judge.configure(opts[:embedding]),

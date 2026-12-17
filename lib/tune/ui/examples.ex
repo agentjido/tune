@@ -6,6 +6,8 @@ defmodule Tune.UI.Examples do
   alias Tune.UI.Store
   alias Tune.UI.Study
 
+  @doc "Returns the saved response example with its evaluation data."
+  @spec responses() :: map()
   def responses do
     %{
       name: "Saved responses",
@@ -48,6 +50,8 @@ defmodule Tune.UI.Examples do
     }
   end
 
+  @doc "Returns the ticket routing example with labeled risk scores."
+  @spec routing() :: map()
   def routing do
     %{
       name: "Ticket routing",
@@ -65,6 +69,8 @@ defmodule Tune.UI.Examples do
     }
   end
 
+  @doc "Creates the example study and starts its baseline, grid and GEPA evaluations."
+  @spec open_agent() :: {:ok, map()} | {:error, term()}
   def open_agent do
     with {:ok, study} <- Store.create_study(agent("GEPA")),
          {:ok, baseline} <- replay(study, "Baseline"),
@@ -89,6 +95,7 @@ defmodule Tune.UI.Examples do
     }
   end
 
+  @doc "Returns the grounded question answering example."
   @spec grounded_qa() :: map()
   def grounded_qa do
     %{

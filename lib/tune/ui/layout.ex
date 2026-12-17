@@ -3,6 +3,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @moduledoc false
     use Phoenix.Component
 
+    @doc "Renders the root HTML document for the workbench."
+    @spec render(String.t(), map()) :: Phoenix.LiveView.Rendered.t()
     def render("root.html", assigns) do
       ~H"""
       <!DOCTYPE html>
@@ -63,6 +65,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @moduledoc false
     use Phoenix.Controller, formats: [:html]
 
+    @doc "Serves the packaged workbench stylesheet."
+    @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
     def show(conn, _params) do
       conn
       |> put_resp_content_type("text/css")

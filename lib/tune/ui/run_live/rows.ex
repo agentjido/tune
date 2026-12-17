@@ -16,6 +16,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:outcome, :string, required: true)
     attr(:expanded, :any, required: true)
 
+    @spec results(map()) :: Phoenix.LiveView.Rendered.t()
     def results(assigns) do
       needle = String.downcase(String.trim(assigns.query))
 

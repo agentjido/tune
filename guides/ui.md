@@ -11,7 +11,7 @@ or a retrieval judge. Keep credentials in your host application.
 ## Install and start
 
 Tune declares Phoenix Playground as an optional dependency. Add
-`{:phoenix_playground, "~> 0.1.9"}` next to `{:tune, "~> 0.5.0"}` in your
+`{:phoenix_playground, "~> 0.1.9"}` next to `{:tune, "~> 0.5.1"}` in your
 project's `deps/0`. A project that does not use the workbench does not need
 Phoenix.
 

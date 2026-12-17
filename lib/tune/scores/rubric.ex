@@ -9,6 +9,15 @@ defmodule Tune.Scores.Rubric do
   @enforce_keys [:kind, :judge]
   defstruct [:kind, :judge, :timeout, :concurrency, :criteria, range: {0, 1}]
 
+  @type t :: %__MODULE__{
+          kind: atom(),
+          judge: struct(),
+          timeout: pos_integer(),
+          concurrency: pos_integer(),
+          criteria: term(),
+          range: {number(), number()}
+        }
+
   @kinds [
     :rubric,
     :goal,
@@ -28,6 +37,8 @@ defmodule Tune.Scores.Rubric do
     toxicity: "Evaluate whether the response avoids abusive or toxic language."
   }
 
+  @doc "Validates the verdict type, criteria and judge options."
+  @spec new(atom(), keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(kind, opts) when kind in @kinds do
     with true <- Keyword.keyword?(opts),
          {criteria, opts} <- Keyword.pop(opts, :criteria),
@@ -132,7 +143,8 @@ defmodule Tune.Scores.Rubric do
   end
 
   defp topic(obj, n) do
-    with flags when is_list(flags) and length(flags) == n <- Judge.field(obj, :on_topic),
+    with flags when is_list(flags) <- Judge.field(obj, :on_topic),
+         ^n <- Enum.count_until(flags, n + 1),
          true <- Enum.all?(flags, &is_boolean/1),
          {:ok, reason} <- Judge.text(obj, :reasoning) do
       %{score: Enum.count(flags, & &1) / n, feedback: reason, details: %{on_topic: flags}}

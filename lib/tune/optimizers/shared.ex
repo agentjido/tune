@@ -9,6 +9,7 @@ defmodule Tune.Optimizers.Shared do
   alias Tune.Predictor
   alias Tune.Signature
 
+  @doc "Lists named predictors available for optimization."
   @spec predictors(Tune.t()) :: [{String.t(), Predictor.t()}]
   def predictors(program) do
     {:ok, parameters} = Tune.Program.parameters(program)
@@ -18,6 +19,7 @@ defmodule Tune.Optimizers.Shared do
     |> Enum.sort_by(&elem(&1, 0))
   end
 
+  @doc "Lists named value parameters available for optimization."
   @spec values(Tune.t()) :: [{String.t(), Parameter.t()}]
   def values(program) do
     {:ok, parameters} = Tune.Program.parameters(program)
@@ -27,6 +29,7 @@ defmodule Tune.Optimizers.Shared do
     |> Enum.sort_by(&elem(&1, 0))
   end
 
+  @doc "Builds a demonstration when the example matches the predictor signature."
   @spec labeled_demo(Predictor.t(), Case.t()) :: {:ok, Demo.t()} | :error
   def labeled_demo(%Predictor{signature: signature}, %Case{input: inputs, expected: labels}) do
     fields = Map.merge(labels, inputs)
@@ -46,6 +49,7 @@ defmodule Tune.Optimizers.Shared do
     end
   end
 
+  @doc "Collects demonstrations from prediction steps for the named predictors."
   @spec trajectory_demos(Prediction.t(), [String.t()]) :: %{String.t() => Demo.t()}
   def trajectory_demos(%Prediction{steps: steps}, names) do
     steps
@@ -55,6 +59,7 @@ defmodule Tune.Optimizers.Shared do
     end)
   end
 
+  @doc "Removes demonstrations that would reveal the current example."
   @spec without_row_demos(Tune.t(), Case.t()) :: Tune.t()
   def without_row_demos(program, %Case{} = example) do
     updates =
@@ -71,6 +76,7 @@ defmodule Tune.Optimizers.Shared do
     program
   end
 
+  @doc "Replaces demonstrations for the selected predictors."
   @spec put_demos(Tune.t(), %{String.t() => [Demo.t()]}) :: Tune.t()
   def put_demos(program, demos_by_name) do
     {:ok, parameters} = Tune.Program.parameters(program)
@@ -84,6 +90,7 @@ defmodule Tune.Optimizers.Shared do
     program
   end
 
+  @doc "Updates the selected predictors with new instructions."
   @spec put_instructions(Tune.t(), %{String.t() => String.t()}) ::
           {:ok, Tune.t()} | {:error, Exception.t()}
   def put_instructions(program, instructions_by_name) do
@@ -102,6 +109,7 @@ defmodule Tune.Optimizers.Shared do
     end
   end
 
+  @doc "Sets one named parameter after validation."
   @spec put_value(Tune.t(), String.t(), term()) :: {:ok, Tune.t()} | {:error, Exception.t()}
   def put_value(program, name, value) do
     {:ok, parameters} = Tune.Program.parameters(program)
@@ -111,16 +119,19 @@ defmodule Tune.Optimizers.Shared do
     end
   end
 
+  @doc "Returns the current instructions by predictor name."
   @spec instructions(Tune.t()) :: %{String.t() => String.t()}
   def instructions(program),
     do: Map.new(predictors(program), fn {name, p} -> {name, p.signature.instructions} end)
 
+  @doc "Formats the input and expected labels for an optimizer prompt."
   @spec render_example(Case.t()) :: String.t()
   def render_example(%Case{input: inputs, expected: labels}) do
     "inputs: " <>
       Tune.CanonicalJSON.encode!(inputs) <> "\nlabels: " <> Tune.CanonicalJSON.encode!(labels)
   end
 
+  @doc "Formats a prediction step for an optimizer prompt."
   @spec render_step(Tune.Step.t()) :: String.t()
   def render_step(step) do
     "inputs: " <>
@@ -129,12 +140,14 @@ defmodule Tune.Optimizers.Shared do
   end
 
   @doc false
+  @spec options(Zoi.schema(), keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def options(schema, opts) do
     with {:ok, parsed} <- Tune.Input.options(schema, opts, :optimizer) do
       {:ok, Map.new(parsed)}
     end
   end
 
+  @doc "Identifies the invalid optimizer option in a definition error."
   @spec option_error(atom(), String.t()) :: {:error, Exception.t()}
   def option_error(key, message),
     do: {:error, Tune.Error.Invalid.Option.exception(option: key, message: message)}

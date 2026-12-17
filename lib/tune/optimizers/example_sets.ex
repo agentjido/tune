@@ -2,12 +2,31 @@ defmodule Tune.Optimizers.ExampleSets do
   @moduledoc false
 
   alias Tune.Optimizers.BootstrapFewShot
+  alias Tune.Optimizers.BootstrapFewShotWithRandomSearch
   alias Tune.Optimizers.LabeledFewShot
   alias Tune.Optimizers.Shared
   alias Tune.Search.Program.Context
 
   @bootstrap_options [:accept_score, :max_bootstrapped_demos, :max_labeled_demos, :max_rounds]
 
+  @doc "Validates search options and the shared bootstrap settings."
+  @spec options(keyword(), keyword(), Zoi.schema()) :: {:ok, map()} | {:error, Exception.t()}
+  def options(opts, fields, schema) do
+    {own, boot} = Keyword.split(opts, Keyword.keys(fields))
+
+    with {:ok, own} <- Shared.options(schema, own),
+         {:ok, boot} <- BootstrapFewShot.init(boot),
+         :ok <- BootstrapFewShotWithRandomSearch.require_accept(boot) do
+      {:ok, Map.merge(boot, own)}
+    end
+  end
+
+  @doc "Describes the data and model roles for bootstrap searches."
+  @spec requirements([atom()]) :: map()
+  def requirements(roles),
+    do: %{datasets: [:train, :validation], roles: roles, model_calls?: true}
+
+  @doc "Selects the options used to generate demonstrations."
   @spec bootstrap_config(map()) :: map()
   def bootstrap_config(config), do: Map.take(config, @bootstrap_options)
 

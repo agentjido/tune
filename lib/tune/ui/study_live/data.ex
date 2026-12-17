@@ -41,11 +41,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     defp decode_splits(params) do
       Enum.reduce_while([:test, :train, :validation], {:ok, %{}}, fn split, {:ok, data} ->
         case decode(params[to_string(split)] || "[]") do
-          {:ok, rows} when is_list(rows) and length(rows) <= 1_000 ->
-            {:cont, {:ok, Map.put(data, split, rows)}}
-
           {:ok, rows} when is_list(rows) ->
-            {:halt, {:error, split, "Use at most 1,000 rows."}}
+            add_split(data, split, rows)
 
           {:ok, _value} ->
             {:halt, {:error, split, "Use a JSON array of rows."}}
@@ -54,6 +51,12 @@ if Code.ensure_loaded?(PhoenixPlayground) do
             {:halt, {:error, split, message}}
         end
       end)
+    end
+
+    defp add_split(data, split, rows) do
+      if Enum.count_until(rows, 1_001) > 1_000,
+        do: {:halt, {:error, split, "Use at most 1,000 rows."}},
+        else: {:cont, {:ok, Map.put(data, split, rows)}}
     end
 
     defp decode(text) do

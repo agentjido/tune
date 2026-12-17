@@ -5,6 +5,8 @@ defmodule Tune.UI.Evidence do
   alias Tune.Score.Judge
   alias Tune.UI.Store
 
+  @doc "Saves the initial run settings and attaches a dataset callback to the pipeline."
+  @spec capture(Tune.t(), map(), list(), String.t()) :: Tune.t()
   def capture(pipeline, study, splits, run_id) do
     Store.update_run(run_id, %{
       evidence: %{
@@ -27,6 +29,8 @@ defmodule Tune.UI.Evidence do
     %{pipeline | limits: limits}
   end
 
+  @doc "Collects the models that returned successful responses across run stages."
+  @spec successful_models(term()) :: list()
   def successful_models(%{validation: validation, test: test, search: search}) do
     Enum.uniq(
       successful_models(validation) ++ successful_models(test) ++ successful_models(search)
@@ -56,6 +60,8 @@ defmodule Tune.UI.Evidence do
     "#{inspect(module)}.#{name}/#{arity}"
   end
 
+  @doc "Returns the recorded settings for each target and judge."
+  @spec model_configs(Tune.t()) :: map()
   def model_configs(pipeline) do
     targets =
       for {role, value} <- pipeline.models, {:ok, config} <- [ModelConfig.new(value)] do

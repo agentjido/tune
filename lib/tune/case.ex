@@ -32,6 +32,7 @@ defmodule Tune.Case do
     do: normalize_program_rows(signature, rows, :evaluate)
 
   @doc false
+  @spec compare_rows(Tune.Signature.t() | nil, list()) :: {:ok, [t()]} | {:error, Exception.t()}
   def compare_rows(%Signature{} = signature, rows),
     do: normalize_program_rows(signature, rows, :compare)
 
@@ -64,6 +65,7 @@ defmodule Tune.Case do
   def input_key(%__MODULE__{input: input}), do: Tune.CanonicalJSON.encode!(input)
 
   @doc false
+  @spec normalize(term(), non_neg_integer()) :: t()
   def normalize(row, index) do
     tune_case = generic_case(row, index)
 
@@ -74,6 +76,7 @@ defmodule Tune.Case do
   end
 
   @doc false
+  @spec normalize_id(term()) :: {:ok, String.t()} | :error
   def normalize_id(value) do
     {:ok, to_string(value)}
   rescue
@@ -102,6 +105,7 @@ defmodule Tune.Case do
   end
 
   @doc false
+  @spec field(map(), atom(), term()) :: term()
   def field(row, key, default \\ nil),
     do: Map.get(row, key, Map.get(row, to_string(key), default))
 

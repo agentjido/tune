@@ -16,6 +16,8 @@ defmodule Tune.Search.HostGEPA do
     objective: Tune.Input.nonblank_string() |> Zoi.required()
   ]
 
+  @doc "Runs GEPA with the host runner and the supplied search limits."
+  @spec run(Tune.t(), keyword(), map()) :: {:ok, Tune.Result.t()} | {:error, Exception.t()}
   def run(tune, options, limits) do
     study =
       Study.new(limits: limits, seed: Map.get(limits, :seed, 0), metadata: %{strategy: :gepa})

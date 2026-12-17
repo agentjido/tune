@@ -3,6 +3,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @moduledoc false
     use Phoenix.Controller, formats: [:html]
 
+    @doc "Sends the saved artifact for a run as a JSON download."
+    @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
     def show(conn, %{"id" => id}) do
       case Tune.UI.Store.get_run(id) do
         %{artifact: %Tune.Artifact{} = artifact} ->

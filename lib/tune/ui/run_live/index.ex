@@ -129,6 +129,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     attr(:runs, :list, required: true)
 
+    @spec entries(map()) :: Phoenix.LiveView.Rendered.t()
     def entries(assigns) do
       ~H"""
       <div class="divide-y divide-gray-800">

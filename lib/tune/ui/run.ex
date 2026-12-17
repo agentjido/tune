@@ -43,6 +43,7 @@ defmodule Tune.UI.Run do
           progress: map()
         }
   @doc false
+  @spec summary(t()) :: map()
   def summary(run) do
     study = run.study_snapshot
     evidence = run.evidence || %{}
@@ -72,6 +73,7 @@ defmodule Tune.UI.Run do
   defp recorded_revision(_run, config), do: revision(config)
 
   @doc false
+  @spec revision(map()) :: String.t() | nil
   def revision(%{"threshold" => n}) when is_integer(n), do: "Threshold #{n}"
   def revision(%{"revision" => revision}) when is_binary(revision), do: revision
 
@@ -88,6 +90,7 @@ defmodule Tune.UI.Run do
   defp score(_result), do: nil
 
   @doc false
+  @spec partial_reason(t() | map()) :: atom() | nil
   def partial_reason(%__MODULE__{status: :partial, result: %{stop_reason: reason}}), do: reason
 
   def partial_reason(%__MODULE__{status: :partial, result: %Tune.Comparison{} = report}) do

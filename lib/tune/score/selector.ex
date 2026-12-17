@@ -4,11 +4,12 @@ defmodule Tune.Score.Selector do
   alias Tune.Error
   alias Tune.Score
 
+  @doc "Validates the selection rule against the configured scores."
   @spec compile([Score.t()], term()) :: {:ok, term()} | {:error, Exception.t()}
   def compile([], _selector), do: invalid("at least one score is required")
   def compile([%Score{name: name}], nil), do: {:ok, {:score, name}}
 
-  def compile(scores, nil) when length(scores) > 1,
+  def compile([_, _ | _], nil),
     do: invalid("multiple scores require Tune.select/2")
 
   def compile(scores, {:score, name} = selector) do
@@ -34,6 +35,7 @@ defmodule Tune.Score.Selector do
 
   def compile(_scores, _selector), do: invalid("invalid score selector")
 
+  @doc "Computes the candidate ranking value from the selected scores."
   @spec select(map(), [Score.t()], term()) :: number()
   def select(values, scores, {:score, name}) do
     orient(Map.fetch!(values, name), score!(scores, name).direction)
@@ -49,6 +51,7 @@ defmodule Tune.Score.Selector do
     ) / total
   end
 
+  @doc "Builds replacement values for scores when a case fails."
   @spec failure_values([Score.t()], term()) :: {:ok, map()} | :error
   def failure_values(scores, selector) do
     names = names(selector)
@@ -60,6 +63,7 @@ defmodule Tune.Score.Selector do
     end
   end
 
+  @doc "Returns the selected failure value, or nil if it is unavailable."
   @spec failure_score([Score.t()], term()) :: number() | nil
   def failure_score(scores, selector) do
     case failure_values(scores, selector) do
@@ -68,6 +72,7 @@ defmodule Tune.Score.Selector do
     end
   end
 
+  @doc "Lists the score names used by the selector."
   @spec names(term()) :: [atom()]
   def names({:score, name}), do: [name]
   def names({:weighted, weights}), do: Map.keys(weights)

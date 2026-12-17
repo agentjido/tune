@@ -9,6 +9,14 @@ defmodule Tune.Scores.Claims do
   @enforce_keys [:metric, :judge]
   defstruct [:metric, :judge, :timeout, :concurrency, contexts: :input]
 
+  @type t :: %__MODULE__{
+          metric: atom(),
+          judge: struct(),
+          timeout: pos_integer(),
+          concurrency: pos_integer(),
+          contexts: :input | :output
+        }
+
   @recall [:context_recall, :entity_recall]
   @factual [:factual_precision, :factual_recall, :factual_f1]
   @noise [:noise_relevant, :noise_irrelevant]
@@ -27,6 +35,8 @@ defmodule Tune.Scores.Claims do
                 })
 
   @metrics @recall ++ @factual ++ @noise
+  @doc "Builds a claim metric with a judge and a source for retrieved contexts."
+  @spec new(atom(), keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(metric, opts) when metric in @metrics do
     with {:ok, fields} <- Judge.configure_contexts(opts),
          do: {:ok, struct!(__MODULE__, Map.put(fields, :metric, metric))}

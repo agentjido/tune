@@ -6,14 +6,12 @@ a case ID does not make a repeated input independent.
 
 ## Setup
 
-Open this notebook in a local Livebook runtime. Set `TUNE_PATH` to your Tune
-checkout or start the runtime from the checkout. The first install needs
-access to the dependency registry.
+Open this notebook in Livebook. The first install needs access to Hex.
 
 ```elixir
-unless Code.ensure_loaded?(Tune) do
-  Mix.install([{:tune, path: System.get_env("TUNE_PATH", File.cwd!())}])
-end
+Mix.install([
+  {:tune, "~> 0.5.1"}
+])
 ```
 
 ## Separate the cases

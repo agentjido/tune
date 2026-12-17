@@ -11,7 +11,7 @@ offline with no credentials and no model calls.
 
 ```elixir
 Mix.install([
-  {:tune, "~> 0.5.0"}
+  {:tune, "~> 0.5.1"}
 ])
 ```
 

@@ -18,6 +18,7 @@ defmodule Tune.Score.Judge do
              unrecognized_keys: :error
            )
 
+  @doc "Validates the judge, timeout and concurrency options."
   @spec configure(keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def configure(opts) do
     with {:ok, opts} <- Input.options(@options, opts, :judge, :first),
@@ -32,6 +33,7 @@ defmodule Tune.Score.Judge do
     end
   end
 
+  @doc "Requests a structured reply and returns the call evidence with the outcome."
   @spec object(t(), String.t(), Zoi.schema(), keyword()) ::
           {:ok, map(), map()} | {:error, term(), map()}
   def object(%__MODULE__{} = judge, prompt, schema, opts \\ []) do
@@ -99,6 +101,7 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  @spec valid_contexts?(term()) :: boolean()
   def valid_contexts?([_ | _] = contexts) do
     Enum.all?(contexts, &(is_binary(&1) and &1 != "" and String.valid?(&1)))
   end
@@ -113,6 +116,7 @@ defmodule Tune.Score.Judge do
   defp put_timeout(opts, timeout), do: Keyword.put(opts, :total_timeout, timeout)
 
   @doc false
+  @spec require_calls(Tune.Case.t(), non_neg_integer()) :: :ok | {:error, Exception.t()}
   def require_calls(%Tune.Case{metadata: metadata}, required) do
     case Map.get(metadata, :model_call_allowance) do
       nil ->
@@ -131,6 +135,8 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  @spec decide(map(), Tune.Case.t(), String.t(), term(), Zoi.schema(), function()) ::
+          map() | {:error, term()} | {:error, term(), map()}
   def decide(score, row, instruction, data, schema, evaluate) do
     with {:ok, prompt} <- prompt(instruction, data),
          :ok <- require_calls(row, 1),
@@ -146,6 +152,7 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  @spec prompt(String.t(), term()) :: {:ok, String.t()} | {:error, Exception.t()}
   def prompt(instruction, data) do
     encoded = JSON.encode!(data)
 
@@ -162,14 +169,17 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  @spec invalid(String.t()) :: {:error, Exception.t()}
   def invalid(message),
     do: {:error, Tune.Error.Invalid.Input.exception(message: message, errors: [])}
 
   @doc false
+  @spec field(term(), atom()) :: term()
   def field(map, key) when is_map(map), do: Tune.Case.field(map, key)
   def field(_, _), do: nil
 
   @doc false
+  @spec text(term(), atom()) :: {:ok, String.t()} | {:error, Exception.t()}
   def text(value, key) do
     case if(is_binary(value), do: value, else: field(value, key)) do
       v when is_binary(v) ->
@@ -183,6 +193,7 @@ defmodule Tune.Score.Judge do
   end
 
   @doc false
+  @spec configure_contexts(keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def configure_contexts(opts) when is_list(opts) do
     with true <- Keyword.keyword?(opts),
          {source, rest} <- Keyword.pop(opts, :contexts, :input),
@@ -198,6 +209,7 @@ defmodule Tune.Score.Judge do
   def configure_contexts(_), do: invalid("expected judge options")
 
   @doc false
+  @spec contexts(atom(), Tune.Case.t(), term()) :: {:ok, [String.t()]} | {:error, Exception.t()}
   def contexts(source, row, output) do
     values = field(if(source == :input, do: row.input, else: output), :retrieved_contexts)
 

@@ -14,6 +14,7 @@ defmodule Tune.Runtime.Target do
           options: keyword()
         }
 
+  @doc "Collects the program signature, parameters and normalized runtime options."
   @spec new(Tune.Program.t(), keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(program, options) do
     with {:ok, options} <- normalize_options(options),
@@ -29,6 +30,7 @@ defmodule Tune.Runtime.Target do
     end
   end
 
+  @doc "Executes one target request with the supplied options."
   @spec run(t(), map(), keyword()) :: term()
   def run(%__MODULE__{} = target, input, opts \\ []) do
     options =

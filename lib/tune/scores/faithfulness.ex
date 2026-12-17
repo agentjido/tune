@@ -29,6 +29,7 @@ defmodule Tune.Scores.Faithfulness do
           concurrency: pos_integer()
         }
 
+  @doc "Configures the judge and context source for faithfulness scoring."
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
     with {:ok, fields} <- Judge.configure_contexts(opts) do
@@ -130,11 +131,11 @@ defmodule Tune.Scores.Faithfulness do
   defp response(output) when is_map(output) do
     case get(output, :response) do
       value when is_binary(value) and value != "" -> {:ok, value}
-      _ -> invalid("output must contain a nonempty response")
+      _ -> Judge.invalid("output must contain a nonempty response")
     end
   end
 
-  defp response(_output), do: invalid("output must be text or contain a response")
+  defp response(_output), do: Judge.invalid("output must be text or contain a response")
 
   defp require_calls(tune_case, required) do
     case allowance(tune_case) do
@@ -154,7 +155,4 @@ defmodule Tune.Scores.Faithfulness do
   end
 
   defp get(map, key, default \\ nil), do: Map.get(map, key, Map.get(map, to_string(key), default))
-
-  defp invalid(message),
-    do: {:error, Tune.Error.Invalid.Input.exception(message: message, errors: [])}
 end

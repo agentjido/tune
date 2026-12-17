@@ -53,6 +53,8 @@ defmodule Tune.UI.Recipes.Routing do
     {:ok, pipeline}
   end
 
+  @doc "Routes risk scores at or above the configured threshold to review."
+  @spec route(map(), number()) :: String.t()
   def route(%{threshold: threshold}, risk),
     do: if(risk >= threshold, do: "review", else: "standard")
 

@@ -6,6 +6,8 @@ defmodule Tune.Dataset do
 
   @cleanup_timeout 100
 
+  @doc "Returns a function that opens the requested data split."
+  @spec factory(map(), atom()) :: {:ok, function()} | {:error, Exception.t()}
   def factory(data, split) do
     case Map.fetch(data, split) do
       {:ok, factory} when is_function(factory, 0) ->
@@ -23,6 +25,9 @@ defmodule Tune.Dataset do
   defp prefix(rows, nil), do: rows
   defp prefix(rows, limit), do: Stream.take(rows, limit)
 
+  @doc "Reads a bounded snapshot and reports whether the case limit truncated it."
+  @spec snapshot(function(), atom(), map(), atom()) ::
+          {:ok, list(), boolean()} | {:stopped, atom()}
   def snapshot(factory, split, limits, mode \\ :lookahead)
 
   def snapshot(_factory, split, %{cases: 0} = limits, _mode) do
@@ -53,6 +58,9 @@ defmodule Tune.Dataset do
     {selected, extra != []}
   end
 
+  @doc "Processes a split in chunks until the reducer halts or a run limit applies."
+  @spec reduce(function(), atom(), map(), function(), term(), function()) ::
+          {:ok, term()} | {:stopped, atom(), term()}
   def reduce(factory, split, limits, prepare, acc, reducer) do
     case RunLimits.check(limits) do
       :ok -> read(factory, split, limits, prepare, acc, reducer)
@@ -174,9 +182,13 @@ defmodule Tune.Dataset do
   defp finish({:error, error}, split, _acc),
     do: raise(Error.Invalid.Dataset, split: split, cause: error)
 
+  @doc "Reads at most one extra row to detect truncation."
+  @spec lookahead(Enumerable.t(), non_neg_integer() | nil) :: Enumerable.t()
   def lookahead(rows, nil), do: rows
   def lookahead(rows, limit), do: prefix(rows, limit + 1)
 
+  @doc "Separates indexed rows below the limit and reports whether any rows remain."
+  @spec split_chunk(list(), non_neg_integer() | nil) :: {list(), boolean()}
   def split_chunk(chunk, nil), do: {chunk, false}
 
   def split_chunk(chunk, limit) do
@@ -184,6 +196,8 @@ defmodule Tune.Dataset do
     {selected, extra != []}
   end
 
+  @doc "Sends a description of the dataset to the optional progress callback."
+  @spec report(map(), atom(), atom(), list()) :: :ok
   def report(%{on_dataset: callback}, split, stage, rows) when is_function(callback, 3) do
     callback.(split, stage, describe(rows))
     :ok

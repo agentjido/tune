@@ -9,6 +9,8 @@ defmodule Tune.Pipeline.Verification do
   alias Tune.Score.Selector
   alias Tune.Search.Study
 
+  @doc "Searches and evaluates the selected candidate on held-out data."
+  @spec run(Tune.t()) :: {:ok, map()} | {:error, Exception.t()}
   def run(%{runner: :replay}), do: invalid("saved rows support evaluation only")
 
   def run(tune) do
@@ -51,6 +53,8 @@ defmodule Tune.Pipeline.Verification do
     error in [Error.Invalid.Dataset, Error.Invalid.Definition] -> {:error, error}
   end
 
+  @doc "Exports the selected value only when the verification evidence is complete."
+  @spec dump(map()) :: {:ok, Tune.Artifact.t()} | :keep_baseline | {:error, Exception.t()}
   def dump(%{
         selected: selected,
         value: value,
@@ -147,6 +151,9 @@ defmodule Tune.Pipeline.Verification do
     do:
       if(Map.has_key?(data, :train), do: [:train, :validation, :test], else: [:validation, :test])
 
+  @doc "Freezes the selected splits and rejects overlapping inputs."
+  @spec snapshot(map(), Tune.Signature.t() | nil, map(), list(), atom()) ::
+          {:ok, map()} | {:stopped, atom()} | {:error, Exception.t()}
   def snapshot(data, signature, limits, splits, mode) do
     Enum.reduce_while(splits, {:ok, %{}, MapSet.new()}, fn split, {:ok, frozen, seen} ->
       with {:ok, factory} <- Dataset.factory(data, split),
@@ -181,12 +188,16 @@ defmodule Tune.Pipeline.Verification do
     end)
   end
 
+  @doc "Returns the set of input digests used to detect overlap."
+  @spec inputs(list()) :: MapSet.t()
   def inputs(rows), do: MapSet.new(rows, &digest/1)
 
   defp digest(row) do
     :crypto.hash(:sha256, :erlang.term_to_binary(row.input, [:deterministic]))
   end
 
+  @doc "Rejects test inputs previously seen during search."
+  @spec check_test(atom(), term(), list()) :: :ok | {:error, Exception.t()}
   def check_test(:test, %Tune.Result{metadata: %{seen_inputs: seen}}, rows) do
     if Enum.any?(rows, &MapSet.member?(seen, digest(&1))),
       do: invalid("test input was used during search"),

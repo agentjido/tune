@@ -20,6 +20,7 @@ defmodule Tune.Scores.ContextPrecision do
           concurrency: pos_integer()
         }
 
+  @doc "Configures the judge and context source for precision scoring."
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
     with {:ok, fields} <- Judge.configure_contexts(opts) do
@@ -91,17 +92,17 @@ defmodule Tune.Scores.ContextPrecision do
 
     cond do
       not (is_binary(question) and question != "") ->
-        invalid("user_input is required")
+        Judge.invalid("user_input is required")
 
       not (is_binary(reference) and reference != "") ->
-        invalid("reference is required")
+        Judge.invalid("reference is required")
 
       true ->
         {:ok, question, reference}
     end
   end
 
-  defp fields(_case), do: invalid("case input must be a map")
+  defp fields(_case), do: Judge.invalid("case input must be a map")
 
   defp average_precision([]), do: 0.0
 
@@ -139,7 +140,4 @@ defmodule Tune.Scores.ContextPrecision do
   end
 
   defp get(map, key, default \\ nil), do: Map.get(map, key, Map.get(map, to_string(key), default))
-
-  defp invalid(message),
-    do: {:error, Tune.Error.Invalid.Input.exception(message: message, errors: [])}
 end

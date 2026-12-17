@@ -8,6 +8,8 @@ defmodule Tune.Scores.Answer do
   alias Tune.Score.Judge
   defstruct metric: :exact
 
+  @type t :: %__MODULE__{metric: :exact | :f1}
+
   @impl true
   def score(%{metric: metric}, row, output) when metric in [:exact, :f1] do
     with {:ok, answer} <- Judge.text(output, :response),

@@ -15,6 +15,7 @@ defmodule Tune.Pipeline.Compiler do
   alias Tune.Score.Selector
   alias Tune.Search.Study
 
+  @doc "Prepares the predictor request for the supplied input without calling the model."
   @spec preview(map(), map() | {String.t(), map()}) ::
           {:ok, Tune.Prepared.t()} | {:error, Exception.t()}
   def preview(%{} = tune, input) do
@@ -24,6 +25,7 @@ defmodule Tune.Pipeline.Compiler do
     end
   end
 
+  @doc "Compiles and evaluates the requested data split."
   @spec evaluate(map(), atom()) :: {:ok, Tune.Evaluation.t()} | {:error, Exception.t()}
   def evaluate(%{} = tune, role) do
     study = Study.new(limits: Map.delete(run_limits(tune), :evaluations))
@@ -34,6 +36,7 @@ defmodule Tune.Pipeline.Compiler do
     error in [Error.Invalid.Dataset, Error.Invalid.Definition] -> {:error, error}
   end
 
+  @doc "Evaluates the baseline and challenger on the same cases."
   @spec compare(Tune.t(), Tune.Result.t() | Tune.Artifact.t(), atom()) ::
           {:ok, Comparison.t()} | {:error, Exception.t()}
   def compare(%{runner: :replay}, _winner, _split),
@@ -141,6 +144,7 @@ defmodule Tune.Pipeline.Compiler do
     end
   end
 
+  @doc "Compiles the search configuration and runs the selected optimizer."
   @spec tune(map()) :: {:ok, Tune.Result.t()} | {:error, Exception.t()}
   def tune(%{runner: nil} = tune) do
     with :ok <- require_program_target(tune),

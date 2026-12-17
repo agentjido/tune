@@ -5,6 +5,7 @@ defmodule Tune.Adapter.Text do
   alias Tune.Field
   alias Tune.Signature
 
+  @doc "Lists the input and output fields in signature order."
   @spec field_descriptions(Signature.t()) :: String.t()
   def field_descriptions(%Signature{inputs: inputs, outputs: outputs}) do
     Enum.join(
@@ -18,6 +19,7 @@ defmodule Tune.Adapter.Text do
     )
   end
 
+  @doc "Formats the signature instructions as a prompt objective."
   @spec objective(Signature.t()) :: String.t()
   def objective(%Signature{instructions: instructions}) do
     indented =
@@ -28,9 +30,11 @@ defmodule Tune.Adapter.Text do
     "In adhering to this structure, your objective is: \n" <> indented
   end
 
+  @doc "Builds the delimiter for a named field."
   @spec header(String.t()) :: String.t()
   def header(name), do: "[[ ## #{name} ## ]]"
 
+  @doc "Renders each field value under its delimiter."
   @spec marked_fields([Field.t()], map()) :: String.t()
   def marked_fields(fields, values) do
     Enum.map_join(fields, "\n\n", fn field ->
@@ -38,6 +42,7 @@ defmodule Tune.Adapter.Text do
     end)
   end
 
+  @doc "Encodes a value for the prompt according to its field schema."
   @spec format_value(term(), Zoi.schema()) :: String.t()
   def format_value(value, schema) when is_binary(value) do
     if Field.text_valued?(schema), do: value, else: JSON.encode!(value)
@@ -45,6 +50,7 @@ defmodule Tune.Adapter.Text do
 
   def format_value(value, _schema), do: JSON.encode!(value)
 
+  @doc "Describes a schema in the format instructions."
   @spec type_label(Zoi.schema()) :: String.t()
   def type_label(%Zoi.Types.String{}), do: "string"
   def type_label(%Zoi.Types.Integer{}), do: "integer"
@@ -60,6 +66,7 @@ defmodule Tune.Adapter.Text do
   def type_label(%Zoi.Types.Union{schemas: schemas}),
     do: Enum.map_join(schemas, " or ", &type_label/1)
 
+  @doc "Returns a constraint for the generated value, or nil for free text."
   @spec value_requirement(Zoi.schema()) :: String.t() | nil
   def value_requirement(%Zoi.Types.String{}), do: nil
 
@@ -74,6 +81,7 @@ defmodule Tune.Adapter.Text do
       else: "must adhere to the JSON schema: " <> JSON.encode!(Field.json_schema(schema))
   end
 
+  @doc "Builds a sample output slot for a field."
   @spec placeholder(Field.t()) :: String.t()
   def placeholder(%Field{name: name, schema: schema}) do
     case value_requirement(schema) do
@@ -82,6 +90,7 @@ defmodule Tune.Adapter.Text do
     end
   end
 
+  @doc "Describes the order in which the model must return the fields."
   @spec field_order_hint([Field.t()], (String.t() -> String.t()), String.t()) :: String.t()
   def field_order_hint([first | rest], render_name, lead) do
     tail =
@@ -101,6 +110,7 @@ defmodule Tune.Adapter.Text do
       else: " (must be formatted as valid JSON: #{type_label(schema)})"
   end
 
+  @doc "Decodes field text and validates it against the field schema."
   @spec decode_field(Field.t(), String.t()) :: {:ok, term()} | {:error, Exception.t()}
   def decode_field(%Field{schema: schema, name: name}, text) do
     cond do
@@ -134,4 +144,14 @@ defmodule Tune.Adapter.Text do
       if field.description, do: base <> ": " <> field.description, else: base
     end)
   end
+
+  @doc "Returns a parse failure with the reply and field."
+  @spec parse_error(String.t(), term(), term()) :: {:error, Exception.t()}
+  def parse_error(message, field, reply),
+    do: {:error, Error.Output.Parse.exception(message: message, field: field, reply: reply)}
+
+  @doc "Returns an invalid adapter option."
+  @spec option_error(term(), String.t()) :: {:error, Exception.t()}
+  def option_error(option, message),
+    do: {:error, Error.Invalid.Option.exception(option: option, message: message)}
 end

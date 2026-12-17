@@ -10,6 +10,7 @@ defmodule Tune.Search.Program do
   alias Tune.Search.Program.Context
   alias Tune.Search.Study
 
+  @doc "Validates the program and optimizer requirements before starting a search."
   @spec run(Tune.t(), {module(), keyword()}, map()) :: {:ok, Result.t()} | {:error, Exception.t()}
   def run(%Tune{target: program} = tune, {module, options}, limits) do
     study = Study.new(limits: limits, seed: Map.get(limits, :seed, 0))

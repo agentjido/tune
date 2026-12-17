@@ -52,6 +52,8 @@ defmodule Tune.UI.Recipes.StructuredPrompt do
                 id: Zoi.string() |> Zoi.nullable() |> Zoi.optional()
               })
 
+  @doc "Lists the supported strategy names in sorted order."
+  @spec strategies() :: [String.t()]
   def strategies, do: Map.keys(@strategies) |> Enum.sort()
 
   @impl true

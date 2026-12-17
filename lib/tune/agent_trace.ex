@@ -57,10 +57,12 @@ defmodule Tune.AgentTrace do
   Pass a map from call IDs to verified "ok" or "error" results. Unknown outcomes
   keep evidence incomplete. Raw message content and arguments are discarded.
   """
+  @spec from_atif(term(), map(), map()) :: {:ok, map()} | {:error, Exception.t()}
   def from_atif(trace, row, statuses \\ %{}),
     do: Tune.AgentTrace.ATIF.import_row(trace, row, statuses)
 
   @doc "Returns an allowlisted replay row. Missing calls always mean incomplete evidence."
+  @spec parse(term(), keyword()) :: {:ok, map()} | {:error, Exception.t()}
   def parse(row, opts \\ []) do
     with {:ok, opts} <-
            Input.options(
@@ -107,6 +109,7 @@ defmodule Tune.AgentTrace do
   end
 
   @doc false
+  @spec calls(Tune.Case.t(), term()) :: {:ok, list()} | {:error, Exception.t()}
   def calls(%Case{metadata: metadata}, output) when is_map(output) do
     with :ok <- unambiguous(output),
          :ok <- unambiguous(Map.take(metadata, [:evidence_complete, "evidence_complete"])),
@@ -123,11 +126,13 @@ defmodule Tune.AgentTrace do
   def calls(_, _), do: invalid("tool evidence is unavailable")
 
   @doc false
+  @spec policy(map()) :: {:ok, map()} | {:error, Exception.t()}
   def policy(expected) do
     with :ok <- unambiguous(expected), do: fields(expected, @policy)
   end
 
   @doc false
+  @spec unambiguous(term()) :: :ok | {:error, Exception.t()}
   def unambiguous(data) do
     if unique_keys?(data), do: :ok, else: invalid("conflicting or invalid field names")
   end
@@ -151,7 +156,15 @@ defmodule Tune.AgentTrace do
 
   defp parse_calls(nil, _), do: {:ok, nil}
 
-  defp parse_calls(calls, arguments?) when is_list(calls) and length(calls) <= 128 do
+  defp parse_calls(calls, arguments?) do
+    if is_list(calls) and Enum.count_until(calls, 129) <= 128 do
+      parse_call_list(calls, arguments?)
+    else
+      invalid("tool_calls must be a list of at most 128 calls")
+    end
+  end
+
+  defp parse_call_list(calls, arguments?) do
     schema =
       if arguments? == true,
         do: Map.put(@call, :arguments, Zoi.map() |> Zoi.optional()),
@@ -165,8 +178,6 @@ defmodule Tune.AgentTrace do
     end)
     |> ordered()
   end
-
-  defp parse_calls(_, _), do: invalid("tool_calls must be a list of at most 128 calls")
 
   defp ordered({:ok, reverse}) do
     calls = Enum.reverse(reverse)
@@ -197,6 +208,7 @@ defmodule Tune.AgentTrace do
   end
 
   @doc false
+  @spec invalid(String.t()) :: {:error, Exception.t()}
   def invalid(message),
     do: {:error, Tune.Error.Invalid.Input.exception(message: message, errors: [])}
 end

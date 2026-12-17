@@ -5,45 +5,66 @@ defmodule Tune.UI.Store do
   alias Tune.UI.Run
   alias Tune.UI.Study
 
+  @doc "Starts the named workbench store for studies and runs."
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
+  @doc "Lists the stored studies in display order."
   @spec list_studies() :: [Study.t()]
   def list_studies, do: GenServer.call(__MODULE__, :list_studies)
 
+  @doc "Looks up a study by ID and returns nil if it is absent."
   @spec get_study(String.t()) :: Study.t() | nil
   def get_study(id), do: GenServer.call(__MODULE__, {:get_study, id})
 
+  @doc "Validates the study attributes and stores the new study."
   @spec create_study(map()) :: {:ok, Study.t()} | {:error, Exception.t()}
   def create_study(attrs), do: GenServer.call(__MODULE__, {:create_study, attrs})
 
+  @doc "Validates and saves changes to an existing study."
   @spec update_study(String.t(), map()) :: {:ok, Study.t()} | {:error, Exception.t()}
   def update_study(id, attrs), do: GenServer.call(__MODULE__, {:update_study, id, attrs})
 
+  @doc "Returns the full run records in display order."
   @spec list_runs() :: [Run.t()]
   def list_runs, do: GenServer.call(__MODULE__, :list_runs)
 
+  @doc "Lists compact run records without the full evaluation results."
+  @spec run_summaries() :: [map()]
   def run_summaries, do: GenServer.call(__MODULE__, :run_summaries)
 
+  @doc "Returns the saved comparison history."
+  @spec comparisons() :: list()
   def comparisons, do: GenServer.call(__MODULE__, :comparisons)
 
+  @doc "Records a comparison and its navigation path in the history."
+  @spec remember_comparison(map(), map(), String.t()) :: :ok
   def remember_comparison(base, candidate, path),
     do: GenServer.call(__MODULE__, {:remember_comparison, base, candidate, path})
 
+  @doc "Checks the cancellation flag for a run ID."
+  @spec cancel_requested?(String.t()) :: boolean()
   def cancel_requested?(id), do: GenServer.call(__MODULE__, {:cancel_requested?, id})
 
+  @doc "Adds the specified amount to a run progress counter."
+  @spec increment(String.t(), atom(), number()) :: :ok
   def increment(id, key, amount), do: GenServer.call(__MODULE__, {:increment, id, key, amount})
 
+  @doc "Saves a dataset description for a run, split and processing stage."
+  @spec record_dataset(String.t(), atom(), atom(), map()) :: :ok
   def record_dataset(id, split, stage, dataset),
     do: GenServer.call(__MODULE__, {:dataset, id, split, stage, dataset})
 
+  @doc "Looks up a run by ID and returns nil if it is absent."
   @spec get_run(String.t()) :: Run.t() | nil
   def get_run(id), do: GenServer.call(__MODULE__, {:get_run, id})
 
+  @doc "Creates a run record for the study and execution mode."
   @spec create_run(String.t(), :evaluate | :tune | :compare | :verify, map()) :: {:ok, Run.t()}
   def create_run(study_id, mode, attrs),
     do: GenServer.call(__MODULE__, {:create_run, study_id, mode, attrs})
 
+  @doc "Applies the supplied changes to a stored run."
   @spec update_run(String.t(), map()) :: :ok
   def update_run(id, attrs), do: GenServer.call(__MODULE__, {:update_run, id, attrs})
 

@@ -18,7 +18,6 @@ defmodule Tune.Optimizers.InferRules do
   @behaviour Tune.Search.ProgramStrategy
 
   alias Tune.Optimizers.BootstrapFewShot
-  alias Tune.Optimizers.BootstrapFewShotWithRandomSearch
   alias Tune.Optimizers.ExampleSets
   alias Tune.Optimizers.Proposals
   alias Tune.Optimizers.Shared
@@ -32,19 +31,10 @@ defmodule Tune.Optimizers.InferRules do
   @rules_header "Please adhere to the following rules when making your prediction:"
 
   @impl true
-  def init(opts) do
-    {own, boot} = Keyword.split(opts, Keyword.keys(@fields))
-
-    with {:ok, own} <- Shared.options(@options, own),
-         {:ok, boot} <- BootstrapFewShot.init(boot),
-         :ok <- BootstrapFewShotWithRandomSearch.require_accept(boot) do
-      {:ok, Map.merge(boot, own)}
-    end
-  end
+  def init(opts), do: ExampleSets.options(opts, @fields, @options)
 
   @impl true
-  def requirements(_config),
-    do: %{datasets: [:train, :validation], roles: [:teacher, :proposal], model_calls?: true}
+  def requirements(_config), do: ExampleSets.requirements([:teacher, :proposal])
 
   @impl true
   def compile(config, program, %Context{} = ctx) do

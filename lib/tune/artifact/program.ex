@@ -35,6 +35,7 @@ defmodule Tune.Artifact.Program do
     "$schema"
   ]
 
+  @doc "Collects the program parameters that can be saved in an artifact."
   @spec project(Tune.Program.t()) :: {:ok, map()} | {:error, Exception.t()}
   def project(program) do
     with {:ok, parameters} <- Tune.Program.parameters(program) do
@@ -42,6 +43,7 @@ defmodule Tune.Artifact.Program do
     end
   end
 
+  @doc "Identifies the program interface required to restore its parameters."
   @spec target_fingerprint(Tune.Program.t()) :: {:ok, String.t()} | {:error, Exception.t()}
   def target_fingerprint(program) do
     with {:ok, parameters} <- Tune.Program.parameters(program) do
@@ -57,6 +59,7 @@ defmodule Tune.Artifact.Program do
     |> hash()
   end
 
+  @doc "Restores validated entries after checking the target program."
   @spec apply_validated(Tune.Program.t(), map(), String.t(), 1 | 2) ::
           {:ok, Tune.Program.t()} | {:error, Exception.t()}
   def apply_validated(program, entries, target, version) do
@@ -98,6 +101,7 @@ defmodule Tune.Artifact.Program do
   defp ambiguous?(%Zoi.Types.Array{inner: child}), do: ambiguous?(child)
   defp ambiguous?(_schema), do: false
 
+  @doc "Checks the saved parameter entries before applying them."
   @spec validate_entries(map()) :: :ok | {:error, Exception.t()}
   def validate_entries(entries) when is_map(entries) do
     Enum.reduce_while(entries, :ok, fn {name, entry}, :ok ->
@@ -110,6 +114,7 @@ defmodule Tune.Artifact.Program do
 
   def validate_entries(_entries), do: invalid("artifact parameters must be an object")
 
+  @doc "Computes a stable digest of the supplied artifact data."
   @spec fingerprint(Predictor.t() | Parameter.t()) :: String.t()
   def fingerprint(value), do: fingerprint(value, 2)
 

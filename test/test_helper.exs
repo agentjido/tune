@@ -4,4 +4,4 @@ for name <- ~w(OPENAI_API_KEY ANTHROPIC_API_KEY OPENROUTER_API_KEY GOOGLE_API_KE
   System.delete_env(name)
 end
 
-ExUnit.start(capture_log: true)
+ExUnit.start(capture_log: true, exclude: [:load, :bench])

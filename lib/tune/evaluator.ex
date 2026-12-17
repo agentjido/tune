@@ -20,6 +20,7 @@ defmodule Tune.Evaluator do
           dataset: {list(), [Case.t()]} | nil
         }
 
+  @doc "Runs the callback on the cases and aggregates scores within the supplied limits."
   @spec evaluate(
           Enumerable.t() | {:dataset, (-> Enumerable.t()), atom()},
           (Case.t() -> term()),
@@ -89,6 +90,7 @@ defmodule Tune.Evaluator do
     end
   end
 
+  @doc "Builds an incomplete evaluation with the reason that stopped the run."
   @spec stopped([Case.t()], [Score.t()], term(), map(), atom()) :: Evaluation.t()
   def stopped(cases, scores, selector, limits, reason) do
     state = %{

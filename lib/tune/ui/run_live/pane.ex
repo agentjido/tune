@@ -10,6 +10,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:recipe, :string, required: true)
     attr(:tab, :string, required: true)
 
+    @spec side(map()) :: Phoenix.LiveView.Rendered.t()
     def side(assigns) do
       verdict = Inspection.verdict(assigns.observation, assigns.recipe)
       assigns = assign(assigns, :verdict, verdict)

@@ -34,6 +34,7 @@ defmodule Tune.Search.Genetic do
              unrecognized_keys: :error
            )
 
+  @doc "Evolves a population of candidates within the study limits."
   @spec run(term(), function(), (-> Enumerable.t()), map(), list(), term(), map(), keyword()) ::
           {:ok, Result.t()} | {:error, Exception.t()}
   def run(target, runner, data_factory, spaces, scores, selector, limits, opts) do

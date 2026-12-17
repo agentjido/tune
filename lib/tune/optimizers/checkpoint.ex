@@ -13,7 +13,16 @@ defmodule Tune.Optimizers.Checkpoint do
   @enforce_keys [:iteration, :contract, :state, :study]
   defstruct @enforce_keys
 
+  @type t :: %__MODULE__{
+          iteration: non_neg_integer(),
+          contract: tuple(),
+          state: term(),
+          study: Tune.Search.Study.t()
+        }
+
   @doc false
+  @spec prepare(map(), term(), Tune.Search.Program.Context.t()) ::
+          {:ok, map(), term()} | {:error, Exception.t()}
   def prepare(config, target, ctx) do
     if Map.has_key?(config, :resume) or Map.has_key?(config, :on_checkpoint) do
       contract = {
@@ -48,6 +57,7 @@ defmodule Tune.Optimizers.Checkpoint do
   end
 
   @doc false
+  @spec pause?(map(), non_neg_integer(), term(), Tune.Search.Program.Context.t()) :: boolean()
   def pause?(config, iteration, state, ctx) do
     if callback = config[:on_checkpoint] do
       saved = %__MODULE__{

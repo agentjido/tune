@@ -7,6 +7,8 @@ defmodule Tune.Scores.TaskSuccess do
   @enforce_keys [:judge]
   defstruct [:judge, :timeout, :concurrency]
 
+  @type t :: %__MODULE__{judge: struct(), timeout: pos_integer(), concurrency: pos_integer()}
+
   @schema Zoi.object(%{
             "success" => Zoi.boolean(),
             "score" => Zoi.number(),
@@ -14,6 +16,8 @@ defmodule Tune.Scores.TaskSuccess do
             "failure_modes" => Zoi.array(Zoi.string()) |> Zoi.optional()
           })
 
+  @doc "Builds a task success score with the configured judge."
+  @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
     with {:ok, fields} <- Judge.configure(opts), do: {:ok, struct!(__MODULE__, fields)}
   end

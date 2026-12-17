@@ -8,6 +8,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     @fields ~w(instructions input_name output_name output_type model teacher_model proposal_model adapter strategy revision)
     @json_fields ~w(strategy_options limits threshold choices)
 
+    @doc "Converts the study configuration to editable form values."
+    @spec params(map(), String.t(), String.t()) :: map()
     def params(config, name, recipe) do
       config
       |> Map.take(@fields ++ @json_fields)
@@ -17,6 +19,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       |> Map.merge(%{"name" => name, "recipe" => recipe})
     end
 
+    @doc "Applies a form change and resets options when the strategy changes."
+    @spec change(map()) :: map()
     def change(%{"_target" => ["study", "strategy"], "study" => params}) do
       options =
         if params["strategy"] == "labeled_few_shot",
@@ -28,6 +32,8 @@ if Code.ensure_loaded?(PhoenixPlayground) do
 
     def change(%{"study" => params}), do: params
 
+    @doc "Decodes JSON fields and merges submitted values into the configuration."
+    @spec config(map(), map()) :: {:ok, map()} | {:error, Exception.t()}
     def config(base, params) do
       config = Map.merge(base, Map.take(params, @fields))
 
@@ -50,6 +56,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
     attr(:recipe, :string, required: true)
     attr(:error, :any, default: nil)
 
+    @spec fields(map()) :: Phoenix.LiveView.Rendered.t()
     def fields(assigns) do
       ~H"""
       <div class="space-y-5">

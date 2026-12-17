@@ -46,10 +46,10 @@ defmodule Tune.Adapter.XML do
         {:cont, {:ok, Keyword.put(acc, key, value)}}
 
       {key, _value}, _acc when key in [:max_reply_bytes, :max_depth] ->
-        {:halt, option_error(key, "must be a positive integer")}
+        {:halt, Text.option_error(key, "must be a positive integer")}
 
       {key, _value}, _acc ->
-        {:halt, option_error(key, "unknown XML adapter option")}
+        {:halt, Text.option_error(key, "unknown XML adapter option")}
     end)
   end
 
@@ -72,7 +72,7 @@ defmodule Tune.Adapter.XML do
     max_depth = Keyword.get(opts, :max_depth, @defaults[:max_depth])
 
     if byte_size(text) > max_bytes do
-      parse_error("the reply exceeds #{max_bytes} bytes", nil, text)
+      Text.parse_error("the reply exceeds #{max_bytes} bytes", nil, text)
     else
       with {:ok, sections} <- top_level(signature, text) do
         Enum.reduce_while(signature.outputs, {:ok, %{}}, fn field, {:ok, acc} ->
@@ -88,7 +88,7 @@ defmodule Tune.Adapter.XML do
   end
 
   def parse(%Signature{}, reply, _opts),
-    do: parse_error("the XML adapter expects a text reply", nil, reply)
+    do: Text.parse_error("the XML adapter expects a text reply", nil, reply)
 
   @doc false
   @spec render_value(Zoi.schema(), term()) :: String.t()
@@ -264,7 +264,7 @@ defmodule Tune.Adapter.XML do
 
       {name, content_start} ->
         if Map.has_key?(acc, name) do
-          parse_error("output field #{inspect(name)} appears more than once", name, text)
+          Text.parse_error("output field #{inspect(name)} appears more than once", name, text)
         else
           case close_of(text, name, content_start, Field.text_valued?(fields[name])) do
             {:ok, content_end, next} ->
@@ -272,7 +272,7 @@ defmodule Tune.Adapter.XML do
               scan(text, next, names, fields, Map.put(acc, name, content))
 
             :error ->
-              parse_error("output field #{inspect(name)} is not closed", name, text)
+              Text.parse_error("output field #{inspect(name)} is not closed", name, text)
           end
         end
     end
@@ -332,12 +332,12 @@ defmodule Tune.Adapter.XML do
   defp fetch_section(sections, name, text) do
     case Map.fetch(sections, name) do
       {:ok, content} -> {:ok, content}
-      :error -> parse_error("missing output field #{inspect(name)}", name, text)
+      :error -> Text.parse_error("missing output field #{inspect(name)}", name, text)
     end
   end
 
   defp parse_value(_schema, _content, path, depth) when depth < 0,
-    do: parse_error("#{path} exceeds the nesting limit", path, nil)
+    do: Text.parse_error("#{path} exceeds the nesting limit", path, nil)
 
   defp parse_value(schema, content, path, depth) do
     trimmed = String.trim(content)
@@ -365,7 +365,7 @@ defmodule Tune.Adapter.XML do
             end
 
           {:ok, [_ | _]} ->
-            {:halt, parse_error("#{path}.#{key} appears more than once", path, content)}
+            {:halt, Text.parse_error("#{path}.#{key} appears more than once", path, content)}
 
           :error ->
             {:cont, {:ok, acc}}
@@ -390,7 +390,7 @@ defmodule Tune.Adapter.XML do
       end
     end)
     |> case do
-      nil -> parse_error("#{path} matches no allowed type", path, content)
+      nil -> Text.parse_error("#{path} matches no allowed type", path, content)
       ok -> ok
     end
   end
@@ -398,7 +398,7 @@ defmodule Tune.Adapter.XML do
   defp parse_typed(_schema, content, path, _depth) do
     case JSON.decode(content) do
       {:ok, value} -> {:ok, value}
-      {:error, _} -> parse_error("#{path} is not valid JSON", path, content)
+      {:error, _} -> Text.parse_error("#{path} is not valid JSON", path, content)
     end
   end
 
@@ -411,13 +411,13 @@ defmodule Tune.Adapter.XML do
       tail = binary_part(rest, next, byte_size(rest) - next)
       parse_items(String.trim_leading(tail), inner, path, depth, index + 1, [value | acc])
     else
-      :error -> parse_error("#{path}.item is not closed", path, rest)
+      :error -> Text.parse_error("#{path}.item is not closed", path, rest)
       error -> error
     end
   end
 
   defp parse_items(content, _inner, path, _depth, _index, _acc),
-    do: parse_error("#{path} must contain only item elements", path, content)
+    do: Text.parse_error("#{path} must contain only item elements", path, content)
 
   defp children(content, names, path, fields) do
     schemas = Map.new(fields)
@@ -444,14 +444,8 @@ defmodule Tune.Adapter.XML do
             )
 
           :error ->
-            parse_error("#{path}.#{name} is not closed", path, content)
+            Text.parse_error("#{path}.#{name} is not closed", path, content)
         end
     end
   end
-
-  defp parse_error(message, field, reply),
-    do: {:error, Error.Output.Parse.exception(message: message, field: field, reply: reply)}
-
-  defp option_error(option, message),
-    do: {:error, Error.Invalid.Option.exception(option: option, message: message)}
 end

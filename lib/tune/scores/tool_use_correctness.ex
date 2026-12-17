@@ -7,6 +7,8 @@ defmodule Tune.Scores.ToolUseCorrectness do
   alias Tune.AgentTrace
   defstruct []
 
+  @type t :: %__MODULE__{}
+
   @impl true
   def score(_, row, output) do
     with {:ok, rules} <- AgentTrace.policy(row.expected),
@@ -41,6 +43,8 @@ defmodule Tune.Scores.ToolSuccess do
   @behaviour Tune.Score
   alias Tune.AgentTrace
   defstruct []
+
+  @type t :: %__MODULE__{}
 
   @impl true
   def score(_, row, output) do

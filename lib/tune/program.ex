@@ -17,9 +17,16 @@ defmodule Tune.Program do
   @type t :: Predictor.t() | struct()
   @type parameters :: %{String.t() => Predictor.t() | Parameter.t()}
 
+  @doc "Declares the input and output fields for this program."
   @callback signature(program :: struct()) :: Signature.t()
+
+  @doc "Maps stable names to the predictors and values that Tune can optimize."
   @callback parameters(program :: struct()) :: parameters()
+
+  @doc "Returns a program with the supplied parameter replacements."
   @callback put_parameters(program :: struct(), parameters()) :: struct()
+
+  @doc "Runs the program and returns the updated execution state on success or failure."
   @callback call(program :: struct(), inputs :: map(), Execution.t()) ::
               {:ok, map(), Execution.t()} | {:error, term(), Execution.t()}
 

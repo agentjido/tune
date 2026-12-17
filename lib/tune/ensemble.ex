@@ -156,7 +156,13 @@ defmodule Tune.Ensemble do
 
   defp sample(members, nil, _seed), do: {:ok, members}
 
-  defp sample(members, size, seed) when size <= length(members) do
+  defp sample(members, size, seed) do
+    if Enum.count_until(members, size) == size,
+      do: select_members(members, size, seed),
+      else: invalid_size(size)
+  end
+
+  defp select_members(members, size, seed) do
     state = :rand.seed_s(:exsss, seed)
 
     {keyed, _state} =
@@ -173,7 +179,7 @@ defmodule Tune.Ensemble do
      |> Enum.map(&elem(&1, 2))}
   end
 
-  defp sample(_members, size, _seed),
+  defp invalid_size(size),
     do:
       {:error,
        Error.Invalid.Option.exception(

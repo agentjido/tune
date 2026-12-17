@@ -12,6 +12,8 @@ defmodule Tune.Suite.Cases do
             output: Zoi.any() |> Zoi.optional()
           })
 
+  @doc "Reads a suite file and validates its cases with source locations."
+  @spec load(Path.t()) :: {:ok, list()} | {:error, term()}
   def load(path) do
     with {:ok, body} <- File.read(path),
          {:ok, rows} <- decode(Path.extname(path), body, path) do
@@ -45,6 +47,7 @@ defmodule Tune.Suite.Cases do
   defp decode(_, _, path), do: Judge.invalid("#{path} expected .json or .jsonl")
 
   @doc false
+  @spec normalize(term()) :: {:ok, list()} | {:error, term()}
   def normalize(rows) when is_list(rows) do
     validate(Enum.with_index(rows, fn row, i -> {{:ok, row}, "index #{i}"} end), "suite")
   end
@@ -87,6 +90,7 @@ defmodule Tune.Suite.Cases do
   defp parse(_, _), do: :error
 
   @doc false
+  @spec checks(term()) :: term()
   def checks(%{expected: expected}) when is_map(expected), do: Case.field(expected, :checks, %{})
   def checks(_), do: %{}
 

@@ -15,6 +15,7 @@ defmodule Tune.Space.Text do
           max_length: non_neg_integer()
         }
 
+  @doc "Validates the alphabet and length limits for generated text."
   @spec new(keyword()) :: {:ok, t()} | {:error, Exception.t()}
   def new(opts) do
     alphabet = Keyword.get(opts, :alphabet, @default_alphabet)
@@ -106,12 +107,15 @@ defmodule Tune.Space.Text do
     {List.replace_at(graphemes, position, Enum.at(space.alphabet, index)) |> Enum.join(), state}
   end
 
-  defp pad(graphemes, space, state) when length(graphemes) >= space.min_length,
-    do: {graphemes, state}
-
   defp pad(graphemes, space, state) do
-    {text, state} = chars(space, space.min_length - length(graphemes), state)
-    {graphemes ++ String.graphemes(text), state}
+    missing = space.min_length - length(graphemes)
+
+    if missing > 0 do
+      {text, state} = chars(space, missing, state)
+      {graphemes ++ String.graphemes(text), state}
+    else
+      {graphemes, state}
+    end
   end
 
   defp invalid(message),

@@ -9,6 +9,11 @@ defmodule Tune.Scores.Retrieval do
   @enforce_keys [:metric, :k]
   defstruct [:metric, :k]
 
+  @type t :: %__MODULE__{
+          metric: :precision | :recall | :reciprocal_rank | :ndcg,
+          k: pos_integer()
+        }
+
   @impl true
   def score(%{metric: metric, k: k}, row, output)
       when is_integer(k) and k > 0 and metric in [:precision, :recall, :reciprocal_rank, :ndcg] do

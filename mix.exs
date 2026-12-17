@@ -49,6 +49,41 @@ defmodule Tune.MixProject do
       main: "readme",
       source_ref: "v#{@version}",
       extra_section: "Guides",
+      groups_for_modules: [
+        "Studies and results": [
+          Tune,
+          Tune.Case,
+          Tune.Candidate,
+          Tune.Result,
+          Tune.Comparison,
+          Tune.Evaluation,
+          Tune.Observation,
+          Tune.Artifact,
+          Tune.Prepared
+        ],
+        "Programs and predictions": [
+          Tune.Program,
+          Tune.Predictor,
+          Tune.Prediction,
+          Tune.Parameter,
+          Tune.Signature,
+          Tune.Field,
+          Tune.Step,
+          Tune.Demo,
+          Tune.Execution,
+          Tune.KNN,
+          Tune.Ensemble
+        ],
+        "Models and adapters": [Tune.Runtime, Tune.ModelConfig, ~r/^Tune\.Adapter(\.|$)/],
+        "Evaluation suites": [Tune.AgentTrace, Tune.Suite, Tune.Suite.Cases],
+        Scores: ~r/^Tune\.Scores?(\.|$)/,
+        "Search strategies": ~r/^Tune\.Search\./,
+        "Search spaces": ~r/^Tune\.Space(\.|$)/,
+        Optimizers: ~r/^Tune\.Optimizers\./,
+        Workbench: ~r/^Tune\.UI(\.|$)/,
+        Errors: ~r/^Tune\.Error(\.|$)/,
+        "Mix tasks": [Mix.Tasks.Tune.Ui]
+      ],
       extras: ["README.md" | guide_extras] ++ project_pages,
       groups_for_extras: guide_groups ++ [Project: project_pages]
     ]
@@ -121,11 +156,11 @@ defmodule Tune.MixProject do
         "Issues" => "#{@source_url}/issues"
       },
       files:
-        ~w(lib priv/tune.css mix.exs .formatter.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md guides)
+        ~w(lib priv/tune.css mix.exs .formatter.exs README.md LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md usage-rules.md guides)
     ]
   end
 
-  def cli, do: [preferred_envs: ["test.examples": :test]]
+  def cli, do: [preferred_envs: ["test.examples": :test, "coverage.json": :test]]
 
   def application do
     [
@@ -137,6 +172,8 @@ defmodule Tune.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   defp deps do
+    checks = if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
+
     [
       {:req_llm, "~> 1.30"},
       {:llm_db, "~> 2026.11.0"},
@@ -149,14 +186,33 @@ defmodule Tune.MixProject do
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9.0", only: :dev, runtime: false},
       {:git_ops, "~> 2.12.4", only: :dev, runtime: false},
-      {:plumbline, path: "../plumbline", only: [:dev, :test], runtime: false},
+      {:plumbline, "~> 0.6.0", only: checks, runtime: false},
+      {:excoveralls, "~> 0.18.5", only: :test},
+      {:benchee, "~> 1.5", only: :test},
+      {:reach, "~> 2.8", only: checks, runtime: false},
+      {:covenant, "~> 0.2.0", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
+      {:ex_slop, "~> 0.4.5", only: [:dev, :test], runtime: false},
+      {:stream_data, "~> 1.4", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end
 
+  defp coverage_json(args) do
+    original = Mix.Project.config()[:test_coverage]
+    Mix.ProjectStack.merge_config(test_coverage: [tool: ExCoveralls])
+
+    try do
+      Mix.Task.run("coveralls.json", ["--exclude", "plumbline_api" | args])
+    after
+      Mix.ProjectStack.merge_config(test_coverage: original)
+    end
+  end
+
   defp aliases do
     [
+      "coverage.json": &coverage_json/1,
       setup: ["deps.get"],
       install_hooks: ["git_hooks.install"],
       "test.examples": ["test --only example"],

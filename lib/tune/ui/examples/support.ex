@@ -10,6 +10,8 @@ defmodule Tune.UI.Examples.Support do
     {"clarify", "What if the ticket number is missing?"}
   ]
 
+  @doc "Builds example task trials for the selected agent revision."
+  @spec traces(String.t()) :: list()
   def traces(revision) do
     for family <- 6..10, {task, question} <- @tasks, trial <- 1..3 do
       id = "T-#{family}-#{task}"

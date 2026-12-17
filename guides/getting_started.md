@@ -7,7 +7,7 @@ provider credentials, and no network access.
 Add Tune to your Mix project and fetch it:
 
 ```text
-{:tune, "~> 0.5.0"}
+{:tune, "~> 0.5.1"}
 ```
 
 ```sh

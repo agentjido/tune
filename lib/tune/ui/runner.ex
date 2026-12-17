@@ -8,6 +8,7 @@ defmodule Tune.UI.Runner do
 
   @splits [:test, :validation, :train]
 
+  @doc "Prepares the study and starts a supervised run in the selected mode."
   @spec start(Study.t(), :evaluate | :tune | :compare | :verify, keyword()) ::
           {:ok, Tune.UI.Run.t()} | {:error, term()}
   def start(%Study{} = study, mode, opts \\ [])
@@ -27,11 +28,15 @@ defmodule Tune.UI.Runner do
     end
   end
 
+  @doc "Lists the data splits available for this study and recipe."
+  @spec available_splits(Study.t()) :: [atom()]
   def available_splits(%Study{} = study) do
     splits = if study.recipe in ["saved_responses", "agent_traces"], do: [:test], else: @splits
     Enum.filter(splits, &(Map.get(study.data, &1, []) != []))
   end
 
+  @doc "Finds the latest completed or partial search for the requested study."
+  @spec latest_search(String.t()) :: map() | nil
   def latest_search(study_id) do
     Store.run_summaries()
     |> Enum.find(fn run ->
@@ -43,6 +48,7 @@ defmodule Tune.UI.Runner do
     end
   end
 
+  @doc "Requests cancellation of the run at its next cancellation check."
   @spec cancel(String.t()) :: :ok
   def cancel(id), do: Store.update_run(id, %{cancel_requested?: true})
 
@@ -130,6 +136,8 @@ defmodule Tune.UI.Runner do
     kind, reason -> finish(run_id, {:error, {kind, reason}})
   end
 
+  @doc "Lists the data splits used by the selected run mode."
+  @spec run_splits(map(), atom(), atom() | nil) :: [atom()]
   def run_splits(%{data: data}, :verify, _split),
     do: Enum.filter([:train, :validation, :test], &Map.has_key?(data, &1))
 

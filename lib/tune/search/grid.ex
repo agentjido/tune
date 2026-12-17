@@ -7,6 +7,9 @@ defmodule Tune.Search.Grid do
   alias Tune.Space.Choice
   alias Tune.Space.Integer, as: IntegerSpace
 
+  @doc "Evaluates combinations of the grid axes within the study limits."
+  @spec run(term(), function(), (-> Enumerable.t()), map(), list(), term(), map(), keyword()) ::
+          {:ok, Tune.Result.t()} | {:error, Exception.t()}
   def run(target, runner, data_factory, variations, scores, selector, limits, opts) do
     with :ok <- options(opts),
          {:ok, axes} <- axes(variations, target) do

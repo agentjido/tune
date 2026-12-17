@@ -9,6 +9,7 @@ defmodule Tune.Space.Float do
 
   @type t :: %__MODULE__{min: float(), max: float(), log?: boolean()}
 
+  @doc "Builds a bounded numeric space with linear or logarithmic sampling."
   @spec new(number(), number(), boolean()) :: {:ok, t()} | {:error, Exception.t()}
   def new(min, max, log?)
       when is_number(min) and is_number(max) and min < max and is_boolean(log?) do

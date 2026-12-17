@@ -25,9 +25,11 @@ defmodule Tune.Suite do
 
   defdelegate load(path), to: Cases
   @doc "Pair saved reports by case ID and trial number without executing either study."
+  @spec compare(map(), map()) :: {:ok, map()} | {:error, term()}
   def compare(left, right), do: Report.compare(left, right)
 
   @doc "Validate all cases and rules before starting the first trial."
+  @spec run(list(), term(), keyword()) :: {:ok, map()} | {:error, term()}
   def run(rows, rules, opts \\ []) do
     with {:ok, opts} <- Input.options(@options, opts, :suite),
          {:ok, rows} <- Cases.normalize(rows),
