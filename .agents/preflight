@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+USAGE="Usage: .agents/preflight
+
+Report missing prerequisites and the exact recovery command for each.
+Checks git, Elixir 1.18 or later (1.20 for full verify), OTP, mix.lock,
+fetched dependencies and the setup record. Does not start Mix, reset
+files or install anything.
+Exit: 0 when the quick checks can run, 1 otherwise."
+. "$(dirname "$0")/lib/common.sh"
+[[ $# -eq 0 ]] || { [[ "$1" == -h || "$1" == --help ]] && usage; usage 2; }
+
+missing=0
+need() { echo "missing: $1"; echo "  recovery: $2"; missing=1; }
+note() { echo "note: $1"; echo "  recovery: $2"; }
+
+command -v git >/dev/null || need git "install git"
+elixir="$(elixir_version)"
+case "$elixir" in
+  missing) need "Elixir" "install Elixir 1.20.4 with OTP 29" ;;
+  1.1[0-7].* | 1.[0-9].*) need "Elixir 1.18 or later (found $elixir)" "install Elixir 1.20.4 with OTP 29" ;;
+  1.20.*) ;;
+  *) note "full verify needs Elixir 1.20 (found $elixir)" "install Elixir 1.20.4 with OTP 29" ;;
+esac
+[[ -f "$ROOT/mix.lock" ]] || need mix.lock "git checkout -- mix.lock"
+for dep in req_llm llm_db plumbline; do
+  [[ -d "$ROOT/deps/$dep" ]] || need "deps/$dep" ".agents/setup"
+done
+"$AGENTS_DIR/resume" >/dev/null || need "a current setup record" ".agents/setup"
+if [[ $missing -eq 0 ]]; then
+  echo "ready: Elixir $elixir, OTP $(otp_version), $(lock_digest)"
+fi
+exit "$missing"

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+USAGE="Usage: .agents/benchmark
+
+Run the replay performance tests in test/perf/replay_test.exs offline:
+  mix test test/perf --only bench --only load --seed 0 --trace
+Records two metrics separately:
+  bench_500_median_ms     median of five warm 500-row replays (limit 50 ms)
+  load_4x1000_duration_ms four concurrent 1,000-row replays (limit 30,000 ms)
+The tests keep their checks for complete results, exact scores, row order
+and zero model calls. Both cases must run and report a value.
+Timing is local evidence only; compare it on the same hardware.
+Exit: 0 when both cases pass, otherwise the failing step's exit code."
+. "$(dirname "$0")/lib/common.sh"
+[[ $# -eq 0 ]] || { [[ "$1" == -h || "$1" == --help ]] && usage; usage 2; }
+
+bench_cases() {
+  local log="$RUN_DIR/logs/benchmark.log" median load
+  median="$(sed -nE 's/.*500-row replay median ([0-9.]+) ms across 5 samples.*/\1/p' "$log" | tail -1)"
+  load="$(sed -nE 's/.*four concurrent replays.*\(([0-9.]+)ms\).*/\1/p' "$log" | tail -1)"
+  [[ -n "$median" ]] || { echo "missing case: 500-row benchmark median"; return 1; }
+  [[ -n "$load" ]] || { echo "missing case: four concurrent 1,000-row replays"; return 1; }
+  run_set metric.bench_500_median_ms "$median"
+  run_set metric.bench_500_limit_ms 50
+  run_set metric.load_4x1000_duration_ms "$load"
+  run_set metric.load_4x1000_limit_ms 30000
+  echo "500-row median ${median} ms (limit 50 ms); 4 x 1,000-row replays ${load} ms (limit 30000 ms)"
+}
+
+run_init benchmark
+offline_guard
+run_test_step benchmark mix test test/perf --only bench --only load --seed 0 --trace
+run_step cases bench_cases
+run_finish
