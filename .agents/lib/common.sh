@@ -84,7 +84,10 @@ offline_guard() {
         ;;
     esac
   done
-  GUARD+=(HEX_OFFLINE=1)
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' '{lookup, [file]}.' '{hosts_file, ""}.' '{host, {127,0,0,1}, ["localhost"]}.' \
+    '{host, {0,0,0,0,0,0,0,1}, ["localhost"]}.' >"$STATE_DIR/offline.inetrc"
+  GUARD+=(HEX_OFFLINE=1 "ERL_INETRC=$STATE_DIR/offline.inetrc")
   for name in HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy; do
     GUARD+=("$name=$BLOCKED_PROXY")
   done

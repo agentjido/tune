@@ -16,6 +16,8 @@ check() {
   if "$@"; then PASSES=$((PASSES + 1)); else FAILS=$((FAILS + 1)); echo "FAIL: $label"; fi
 }
 
+STUB_REAL_ERL="$(command -v erl || true)"
+export STUB_REAL_ERL
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/mix" <<'EOF'
 #!/usr/bin/env bash
@@ -28,9 +30,13 @@ done
   { echo "network allowed"; exit 43; }
 [[ -z "${GENERIC_API_KEY:-}" ]] || { echo "provider key leaked: GENERIC_API_KEY"; exit 42; }
 [[ "${STUB_LIVE:-}" == "$1" ]] && { echo "** (Tune.Error) attempted live call to api.openai.com"; exit 44; }
-[[ "${STUB_FAIL:-}" == "$1" ]] && { echo "stub failure in $1"; exit "${STUB_CODE:-1}"; }
-if [[ "${STUB_NET:-}" == 1 ]]; then
+[[ "${STUB_FAIL:-}" == "$1" ]] && { echo "stub failure in $1 ${STUB_SENTINEL:-}"; exit "${STUB_CODE:-1}"; }
+if [[ "${STUB_NET:-}" == curl ]]; then
   curl -sS --max-time 5 https://api.openai.com/v1/models
+  exit $?
+fi
+if [[ "${STUB_NET:-}" == beam ]]; then
+  "$STUB_REAL_ERL" -noshell -eval 'R = gen_tcp:connect("api.openai.com", 443, [], 5000), io:format("~p~n", [R]), halt(case R of {ok, _} -> 0; _ -> 7 end).'
   exit $?
 fi
 if [[ "$1" == test* && -n "${STUB_RESULT+x}" ]]; then
@@ -127,8 +133,16 @@ for name in OPENAI_API_KEY GENERIC_API_KEY; do
     _ "$A" "$name"
 done
 
+if [[ -n "$STUB_REAL_ERL" ]]; then
+  STUB_NET=beam "$A/verify" --quick >/dev/null
+  check "a BEAM connection to a provider host fails the run" test $? -eq 7
+  check "the BEAM resolver refused the provider host" grep -q "nxdomain" "$(latest)logs/quick.log"
+else
+  echo "skip: erl missing, BEAM network double not run"
+fi
+
 if command -v curl >/dev/null; then
-  STUB_NET=1 OPENAI_API_KEY=sk-test "$A/verify" --quick >/dev/null
+  STUB_NET=curl OPENAI_API_KEY=sk-test "$A/verify" --quick >/dev/null
   code=$?
   check "an attempted network call fails the run with curl's exit code" test "$code" -eq 7
   check "the network call hit the blocked local proxy" grep -q "127.0.0.1" "$(latest)logs/quick.log"
@@ -157,7 +171,7 @@ STUB_EMPTY=1 "$A/verify" --quick >/dev/null
 check "an empty test selection fails" test $? -eq 1
 check "empty selection is explained" has "$(json)" '"note": "no tests ran"'
 
-STUB_FAIL=quality STUB_CODE=7 "$A/verify" >/dev/null
+STUB_FAIL=quality STUB_CODE=7 STUB_SENTINEL=SENTINEL-raw-row-7f3a "$A/verify" >/dev/null
 check "forced failure keeps the native exit code" test $? -eq 7
 j="$(json)"
 check "failing run status is failed" has "$j" '"status": "failed"'
@@ -165,7 +179,13 @@ check "first failure is quality" has "$j" '"first_failure": {"step": "quality", 
 check "later steps are unrun" has "$j" '"name": "plumbline.climb", "command": "mix plumbline.climb", "status": "unrun"'
 check "base lock comparison is reported" has "$j" '"base_lock": "not run'
 out="$("$A/summarize" "$(latest)")"
-check "text summary names the first failure" has "$out" "First failure: quality (exit 7)"
+check "text summary names the first failure" has "$out" "First failure: quality (exit 7), log logs/quality.log"
+check "the failed log holds the sentinel" grep -q SENTINEL-raw-row-7f3a "$(latest)logs/quality.log"
+check "text summary omits log contents" bash -c '! grep -q SENTINEL <<<"$1"' _ "$out"
+check "JSON summary omits log contents" bash -c '! grep -q SENTINEL <<<"$1"' _ "$j"
+check "saved summary omits log contents" bash -c '! grep -q SENTINEL "$1/summary.json"' _ "$(latest)"
+check "verify output omits log contents" bash -c \
+  '! STUB_FAIL=quality STUB_SENTINEL=SENTINEL-raw-row-7f3a "$1/verify" 2>&1 | grep -q SENTINEL' _ "$A"
 
 "$A/verify" >/dev/null
 check "full verify passes with all steps" test $? -eq 0

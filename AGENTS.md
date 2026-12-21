@@ -64,11 +64,14 @@ checkout. Each one has `--help`. Only `setup` uses the network.
 - `.agents/summarize [--json] [RUN_DIR]` - Read a saved run without Mix.
 
 `resume`, `preflight` and `summarize` never start Mix or install anything.
-`verify` and `benchmark` remove provider keys and set `HEX_OFFLINE=1`.
+`verify` and `benchmark` remove provider keys, set `HEX_OFFLINE=1`, point
+HTTP proxies at a closed local port and set `ERL_INETRC` so the BEAM
+resolves only `localhost`. A provider call fails with `:nxdomain`.
 Each run writes `run.env`, `steps.tsv`, `summary.json` and per-step logs
 under the ignored `tmp/agents/runs/`. Failed, incomplete or stale runs and
 test steps that run no tests exit nonzero. A failed step keeps its exit code.
-Keep logs local; summaries hold only commands, counts and relative paths.
+Keep logs local. Summaries show only commands, counts, exit codes and relative
+log paths, never log contents.
 
 ```sh
 .agents/setup && .agents/verify --quick && .agents/summarize --json

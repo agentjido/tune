@@ -3,8 +3,9 @@ USAGE="Usage: .agents/summarize [--json] [RUN_DIR]
 
 Read a saved run without repeating any work or starting Mix. RUN_DIR
 defaults to the newest directory under tmp/agents/runs/. Prints a short
-verdict and the first actionable failure, or the summary JSON with --json
-(schema_version 1). A result recorded for another revision, worktree or
+verdict and the first failed step with its exit code and relative log
+path, or the summary JSON with --json (schema_version 1). Log contents
+stay in the log. A result recorded for another revision, worktree or
 lockfile is reported as stale.
 Exit: 0 for a fresh passed run, 1 for failed, incomplete or stale, 2 for usage."
 . "$(dirname "$0")/lib/common.sh"
@@ -52,13 +53,9 @@ else
     printf '  %-7s %-16s %s%s%s\n' "$status" "$name" "${duration_ms:+${duration_ms} ms}" "$counts" "${note:+ - $note}"
     if [[ -z "$first" && "$status" == failed ]]; then
       first="$name"
-      first_line="First failure: $name (exit $exit_code): $command${log:+, log $log}"
-      first_log="$log"
+      first_line="First failure: $name (exit $exit_code)${log:+, log $log}"
     fi
   done <"$dir/steps.tsv"
-  if [[ -n "$first" ]]; then
-    echo "$first_line"
-    [[ -n "$first_log" && -f "$dir/$first_log" ]] && tail -n 12 "$dir/$first_log" | sed 's/^/    /'
-  fi
+  [[ -z "$first" ]] || echo "$first_line"
 fi
 [[ "$run_status" == passed && "$fresh" == true ]]
