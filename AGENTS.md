@@ -48,6 +48,37 @@ Run Mix commands from the repository root.
 
 Default checks need no credentials and make no live provider calls.
 
+## Agent Scripts
+
+The executables in `.agents/` wrap the commands above for a standalone
+checkout. Each one has `--help`. Only `setup` uses the network.
+
+- `.agents/setup` - Install Hex and rebar when missing, fetch locked deps with
+  `mix deps.get --check-locked` and compile the test build. Reruns reuse them.
+- `.agents/resume` - Report changed tools or `mix.lock` since setup.
+- `.agents/preflight` - Report missing prerequisites with recovery commands.
+- `.agents/verify` - Run the full checks in the order listed in `--help`,
+  ending with the Plumbline commands. Stop at the first failure.
+  `--quick` runs the grid search and property tests with a recorded seed.
+- `.agents/benchmark` - Run `test/perf` and record both replay timings.
+- `.agents/summarize [--json] [RUN_DIR]` - Read a saved run without Mix.
+
+`resume`, `preflight` and `summarize` never start Mix or install anything.
+`verify` and `benchmark` remove provider keys and set `HEX_OFFLINE=1`.
+Each run writes `run.env`, `steps.tsv`, `summary.json` and per-step logs
+under the ignored `tmp/agents/runs/`. Failed, incomplete or stale runs and
+test steps that run no tests exit nonzero. A failed step keeps its exit code.
+Keep logs local; summaries hold only commands, counts and relative paths.
+
+```sh
+.agents/setup && .agents/verify --quick && .agents/summarize --json
+```
+
+Hosted CI still covers Elixir 1.18 with OTP 27 and the Plumbline base-lock
+comparison for pull requests. Locally that comparison uses `origin/main` or
+`TUNE_BASE_REF`. Run `.agents/tests/commands_test.sh` after changing the
+scripts. It uses stub tools and needs no Elixir.
+
 ## Architecture & Structure
 
 ### Public API

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+USAGE="Usage: .agents/summarize [--json] [RUN_DIR]
+
+Read a saved run without repeating any work or starting Mix. RUN_DIR
+defaults to the newest directory under tmp/agents/runs/. Prints a short
+verdict and the first actionable failure, or the summary JSON with --json
+(schema_version 1). A result recorded for another revision, worktree or
+lockfile is reported as stale.
+Exit: 0 for a fresh passed run, 1 for failed, incomplete or stale, 2 for usage."
+. "$(dirname "$0")/lib/common.sh"
+json=0
+dir=""
+for arg in "$@"; do
+  case "$arg" in
+    --json) json=1 ;;
+    -h | --help) usage ;;
+    -*) usage 2 ;;
+    *) dir="$arg" ;;
+  esac
+done
+if [[ -z "$dir" ]]; then
+  dir="$(ls -1td "$RUNS_DIR"/*/ 2>/dev/null | head -1)"
+  [[ -n "$dir" ]] || die "no runs under ${RUNS_DIR#"$ROOT"/}"
+fi
+dir="${dir%/}"
+[[ -f "$dir/run.env" && -f "$dir/steps.tsv" ]] || die "$dir is not a run directory"
+
+run_status="$(env_get "$dir" status)"
+fresh=true
+reason=""
+if [[ "$(env_get "$dir" sha)" != "$(git_sha)" ]]; then
+  reason="recorded for $(env_get "$dir" sha | cut -c1-12), checkout is $(git_sha | cut -c1-12)"
+elif [[ "$(env_get "$dir" worktree_digest)" != "$(worktree_digest)" ]]; then
+  reason="the worktree changed since the run"
+elif [[ "$(env_get "$dir" lock_digest)" != "$(lock_digest)" ]]; then
+  reason="mix.lock changed since the run"
+fi
+[[ -n "$reason" ]] && fresh=false
+
+if [[ $json -eq 1 ]]; then
+  write_summary_json "$dir" "$fresh"
+else
+  printf 'tune %s: %s%s (%s%s)\n' "$(env_get "$dir" scope)" "$run_status" \
+    "$([[ $fresh == false ]] && echo ", stale: $reason")" \
+    "$(env_get "$dir" sha | cut -c1-12)" "$([[ $(env_get "$dir" dirty) == true ]] && echo ", dirty")"
+  sed -n 's/^info\.\([^=]*\)=/  \1: /p; s/^metric\.\([^=]*\)=/  \1: /p' "$dir/run.env"
+  first=""
+  while read_step; do
+    counts=""
+    [[ -n "$tests$properties$doctests" ]] &&
+      counts=" - ${tests:-0} tests, ${properties:-0} properties, ${failures:-0} failures"
+    printf '  %-7s %-16s %s%s%s\n' "$status" "$name" "${duration_ms:+${duration_ms} ms}" "$counts" "${note:+ - $note}"
+    if [[ -z "$first" && "$status" == failed ]]; then
+      first="$name"
+      first_line="First failure: $name (exit $exit_code): $command${log:+, log $log}"
+      first_log="$log"
+    fi
+  done <"$dir/steps.tsv"
+  if [[ -n "$first" ]]; then
+    echo "$first_line"
+    [[ -n "$first_log" && -f "$dir/$first_log" ]] && tail -n 12 "$dir/$first_log" | sed 's/^/    /'
+  fi
+fi
+[[ "$run_status" == passed && "$fresh" == true ]]

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+USAGE="Usage: .agents/resume
+
+Check whether tools or locked inputs changed since the last .agents/setup,
+for example after restoring a checkout or cache. Reads tmp/agents/state.env,
+mix.lock and tool versions. Does not start Mix, reset files or install anything.
+Exit: 0 when nothing changed, 1 when setup must run again."
+. "$(dirname "$0")/lib/common.sh"
+[[ $# -eq 0 ]] || { [[ "$1" == -h || "$1" == --help ]] && usage; usage 2; }
+
+state="$STATE_DIR/state.env"
+if [[ ! -f "$state" ]]; then
+  echo "No setup record. Recovery: .agents/setup"
+  exit 1
+fi
+changed=0
+while IFS='=' read -r key value; do
+  case "$key" in
+    lock_digest) current="$(lock_digest)" ;;
+    tool.*) current="$(tool_lines | sed -n "s/^$key=//p")" ;;
+    *) continue ;;
+  esac
+  if [[ "$current" != "$value" ]]; then
+    echo "changed ${key#tool.}: $value -> $current"
+    changed=1
+  fi
+done <"$state"
+[[ -d "$ROOT/deps" && -d "$ROOT/_build/test" ]] || { echo "missing deps/ or _build/test"; changed=1; }
+if [[ $changed -eq 1 ]]; then
+  echo "Recovery: .agents/setup"
+  exit 1
+fi
+echo "Unchanged since setup: $(lock_digest)"

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+USAGE="Usage: .agents/setup
+
+Prepare locked dependencies and compiled test caches for offline checks.
+
+Network: fetches Hex and rebar archives (into MIX_HOME, usually ~/.mix) when
+missing, and locked Hex packages into deps/. No other system changes.
+Runs: mix local.hex --if-missing --force, mix local.rebar --if-missing --force,
+mix deps.get --check-locked, MIX_ENV=test mix compile.
+A second run reuses the archives, deps/ and _build/ and only rechecks them.
+Records tool and lockfile state in tmp/agents/state.env for .agents/resume.
+Exit: 0 when prepared, otherwise the first failing command's exit code."
+. "$(dirname "$0")/lib/common.sh"
+[[ $# -eq 0 ]] || { [[ "$1" == -h || "$1" == --help ]] && usage; usage 2; }
+
+run_init setup
+run_step hex mix local.hex --if-missing --force
+run_step rebar mix local.rebar --if-missing --force
+run_step deps mix deps.get --check-locked
+run_step compile env MIX_ENV=test mix compile
+if [[ -z "$FIRST_FAIL" ]]; then
+  { echo "lock_digest=$(lock_digest)"; tool_lines; } >"$STATE_DIR/state.env"
+  sed -n 's/^tool\./  /p' "$STATE_DIR/state.env"
+fi
+run_finish
