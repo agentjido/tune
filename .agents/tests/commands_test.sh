@@ -23,9 +23,20 @@ echo "mix $*" >>"$STUB_CALLS"
 for name in OPENAI_API_KEY ANTHROPIC_API_KEY; do
   [[ -z "${!name:-}" ]] || { echo "provider key leaked: $name"; exit 42; }
 done
-[[ "$1" == local.* || "$1" == deps.get || "$1" == compile || "${HEX_OFFLINE:-}" == 1 ]] || { echo "network allowed"; exit 43; }
+[[ "$1" == local.* || "$1" == deps.get || "$1" == compile ]] ||
+  [[ "${HEX_OFFLINE:-}" == 1 && "${HTTPS_PROXY:-}" == http://127.0.0.1:9 && -z "${NO_PROXY:-}" ]] ||
+  { echo "network allowed"; exit 43; }
+[[ -z "${GENERIC_API_KEY:-}" ]] || { echo "provider key leaked: GENERIC_API_KEY"; exit 42; }
 [[ "${STUB_LIVE:-}" == "$1" ]] && { echo "** (Tune.Error) attempted live call to api.openai.com"; exit 44; }
 [[ "${STUB_FAIL:-}" == "$1" ]] && { echo "stub failure in $1"; exit "${STUB_CODE:-1}"; }
+if [[ "${STUB_NET:-}" == 1 ]]; then
+  curl -sS --max-time 5 https://api.openai.com/v1/models
+  exit $?
+fi
+if [[ "$1" == test* && -n "${STUB_RESULT+x}" ]]; then
+  printf 'Running ExUnit with seed: 1\n%s\n' "$STUB_RESULT"
+  exit "${STUB_TEST_CODE:-0}"
+fi
 if [[ "$1" == test* ]]; then
   if [[ -n "${STUB_EMPTY:-}" ]]; then echo "0 tests, 0 failures"; exit 0; fi
   if [[ "$*" == *test/perf* ]]; then
@@ -90,7 +101,7 @@ check "preflight gives the recovery" has "$out" "recovery: .agents/setup"
 git -C "$R" checkout -q -- mix.lock
 
 : >"$STUB_CALLS"
-OPENAI_API_KEY=sk-test TUNE_SEED=7 "$A/verify" --quick >/dev/null
+OPENAI_API_KEY=sk-test GENERIC_API_KEY=k NO_PROXY="*" TUNE_SEED=7 "$A/verify" --quick >/dev/null
 check "quick verify passes and strips provider keys" test $? -eq 0
 check "quick verify records the seed" grep -q -- "--seed 7" "$STUB_CALLS"
 j="$(json)"
@@ -109,6 +120,38 @@ check "summarize does not start Mix" test ! -s "$STUB_CALLS"
 
 STUB_LIVE=test "$A/verify" --quick >/dev/null
 check "an attempted live call fails the run with its exit code" test $? -eq 44
+
+for name in OPENAI_API_KEY GENERIC_API_KEY; do
+  check "guard removes $name before assignments" env "$name=fake" bash -c \
+    '. "$1/lib/common.sh"; offline_guard; g=" ${GUARD[*]} "; [[ "$g" == *" -u $2 "* && "${g%%HEX_OFFLINE=1*}" == *"-u $2"* && "${g#*HEX_OFFLINE=1}" != *" -u "* ]]' \
+    _ "$A" "$name"
+done
+
+if command -v curl >/dev/null; then
+  STUB_NET=1 OPENAI_API_KEY=sk-test "$A/verify" --quick >/dev/null
+  code=$?
+  check "an attempted network call fails the run with curl's exit code" test "$code" -eq 7
+  check "the network call hit the blocked local proxy" grep -q "127.0.0.1" "$(latest)logs/quick.log"
+else
+  echo "skip: curl missing, network double not run"
+fi
+
+summary_case() {
+  local label="$1" line="$2" native="$3" want="$4" note="${5:-}"
+  STUB_RESULT="$line" STUB_TEST_CODE="$native" "$A/verify" --quick >/dev/null
+  check "$label exits $want" test $? -eq "$want"
+  [[ -z "$note" ]] || check "$label notes $note" has "$(json)" "\"note\": \"$note\""
+}
+summary_case "1.20 tests with exclusions" "Result: 70 passed, 6437 excluded" 0 0
+check "1.20 counts are read" has "$(json)" '"tests": 70, "properties": null, "doctests": null, "failures": 0, "excluded": 6437'
+summary_case "1.20 all excluded" "Result: 0 tests, 6437 excluded" 0 1 "no tests ran"
+summary_case "1.20 all excluded keeps native exit" "Result: 0 tests, 6437 excluded" 1 1
+summary_case "1.20 partial failure" "Result: 69/70 passed, 6437 excluded" 2 2
+check "1.20 failure count is read" has "$(json)" '"tests": 70, "properties": null, "doctests": null, "failures": 1'
+summary_case "a pass line with a nonzero exit" "Result: 70 passed" 3 3
+summary_case "older all excluded" "0 tests, 0 failures, 12 excluded" 0 1 "no tests ran"
+summary_case "older passing summary" "1 doctest, 2 properties, 45 tests, 0 failures" 0 0
+summary_case "unknown summary" "Finished in 0.1 seconds" 0 1 "no test summary found"
 
 STUB_EMPTY=1 "$A/verify" --quick >/dev/null
 check "an empty test selection fails" test $? -eq 1

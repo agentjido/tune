@@ -8,6 +8,7 @@ AGENTS_DIR="$ROOT/.agents"
 STATE_DIR="${TUNE_AGENTS_STATE:-$ROOT/tmp/agents}"
 RUNS_DIR="$STATE_DIR/runs"
 SCHEMA_VERSION=1
+BLOCKED_PROXY="http://127.0.0.1:9"
 STEP_FIELDS="name status exit_code duration_ms tests properties doctests failures excluded log note command"
 
 usage() { printf '%s\n' "$USAGE"; exit "${1:-0}"; }
@@ -78,10 +79,15 @@ offline_guard() {
   local name
   for name in $(compgen -e); do
     case "$name" in
-      *_API_KEY | *_API_TOKEN | *_ACCESS_KEY* | *_SECRET* | HF_TOKEN | HEX_API_KEY) GUARD+=(-u "$name") ;;
+      *_API_KEY | *_API_TOKEN | *_ACCESS_KEY* | *_SECRET* | HF_TOKEN | HEX_API_KEY | NO_PROXY | no_proxy)
+        GUARD+=(-u "$name")
+        ;;
     esac
   done
   GUARD+=(HEX_OFFLINE=1)
+  for name in HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy; do
+    GUARD+=("$name=$BLOCKED_PROXY")
+  done
 }
 
 run_set() {
@@ -185,7 +191,10 @@ _run() {
   [[ $code -ne 0 ]] && status=failed
   if [[ "$kind" == tests ]]; then
     parse_counts "$RUN_DIR/$log"
-    if [[ $code -eq 0 && $((${tests:-0} + ${props:-0} + ${docs:-0})) -eq 0 ]]; then
+    if [[ -z "$(summary_counts "$RUN_DIR/$log")" ]]; then
+      status=failed
+      note="no test summary found"
+    elif [[ $((${tests:-0} + ${props:-0} + ${docs:-0})) -eq 0 ]]; then
       status=failed
       note="no tests ran"
     fi
