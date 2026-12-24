@@ -65,7 +65,6 @@ R="$WORK/repo"
 mkdir -p "$R/test/plumbline" "$R/deps/req_llm" "$R/deps/llm_db" "$R/deps/plumbline" "$R/_build/test"
 cp -R "$SRC" "$R/.agents"
 printf '%%{\n  "req_llm": {:hex, :req_llm, "1.33.0", "x"},\n  "llm_db": {:hex, :llm_db, "2026.12.1", "x"},\n}\n' >"$R/mix.lock"
-echo lock >"$R/test/plumbline/standard.lock"
 printf '/tmp/\n/deps/\n/_build/\n' >"$R/.gitignore"
 git -C "$R" init -q -b main
 git -C "$R" -c user.email=t@example.com -c user.name=t add -A
@@ -177,7 +176,6 @@ j="$(json)"
 check "failing run status is failed" has "$j" '"status": "failed"'
 check "first failure is quality" has "$j" '"first_failure": {"step": "quality", "exit_code": 7'
 check "later steps are unrun" has "$j" '"name": "plumbline.climb", "command": "mix plumbline.climb", "status": "unrun"'
-check "base lock comparison is reported" has "$j" '"base_lock": "not run'
 out="$("$A/summarize" "$(latest)")"
 check "text summary names the first failure" has "$out" "First failure: quality (exit 7), log logs/quality.log"
 check "the failed log holds the sentinel" grep -q SENTINEL-raw-row-7f3a "$(latest)logs/quality.log"
@@ -190,7 +188,7 @@ check "verify output omits log contents" bash -c \
 "$A/verify" >/dev/null
 check "full verify passes with all steps" test $? -eq 0
 check "full verify runs plumbline in order" bash -c \
-  'grep "^mix plumbline" "$1" | tr "\n" " " | grep -q "mix plumbline.package_rules mix plumbline.ci mix plumbline mix plumbline.climb"' _ "$STUB_CALLS"
+  'grep "^mix plumbline" "$1" | tr "\n" " " | grep -q "mix plumbline mix plumbline.climb"' _ "$STUB_CALLS"
 
 "$A/benchmark" >/dev/null
 check "benchmark passes with both cases" test $? -eq 0

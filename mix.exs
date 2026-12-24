@@ -13,7 +13,6 @@ defmodule Tune.MixProject do
       description: @description,
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
-      test_ignore_filters: ["test/plumbline/standard.exs"],
       deps: deps(),
       test_coverage: [
         ignore_modules: [~r/^Tune\.(Examples|TestSupport)\./],
@@ -187,7 +186,7 @@ defmodule Tune.MixProject do
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9.0", only: :dev, runtime: false},
       {:git_ops, "~> 2.12.4", only: :dev, runtime: false},
-      {:plumbline, "~> 0.7.0", only: checks, runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: checks, runtime: false},
       {:excoveralls, "~> 0.18.5", only: :test},
       {:benchee, "~> 1.5", only: :test},
       {:reach, "~> 2.8", only: checks, runtime: false},

@@ -30,10 +30,9 @@ Run Mix commands from the repository root.
 
 - `mix deps.get` - Install dependencies
 - `mix test` - Run ordinary tests and properties with scripted responses
-- Use Elixir 1.20 and the Hex release of Plumbline. Run `mix plumbline.ci`,
-  then `mix plumbline` and `mix plumbline.climb`. Fix the first failure and repeat.
-  Keep the sibling Plumbline checkout intact.
-  See the [reference run](docs/progress/2026-12-15-plumbline-reference.md).
+- Use Elixir 1.20 and Plumbline 1.0.0-rc.1 from Hex. Run `mix plumbline`,
+  then `mix plumbline.climb --compact --limit 1`. Fix the first failure and
+  repeat. `.plumbline.exs` selects the Jido standard plus Tune's own checks.
 - `mix plumbline --only coverage --agent` - Rank missed source lines in JSON.
   Omit `--agent` for a text report. Native Mix sets the CI result.
 - `mix coverage.json` - Export local ExCoveralls data for external analysis.
@@ -77,10 +76,9 @@ log paths, never log contents.
 .agents/setup && .agents/verify --quick && .agents/summarize --json
 ```
 
-Hosted CI still covers Elixir 1.18 with OTP 27 and the Plumbline base-lock
-comparison for pull requests. Locally that comparison uses `origin/main` or
-`TUNE_BASE_REF`. Run `.agents/tests/commands_test.sh` after changing the
-scripts. It uses stub tools and needs no Elixir.
+Hosted CI still covers Elixir 1.18 with OTP 27. Run
+`.agents/tests/commands_test.sh` after changing the scripts. It uses stub
+tools and needs no Elixir.
 
 ## Architecture & Structure
 

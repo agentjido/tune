@@ -38,7 +38,7 @@ jobs:
       elixir_version: "1.20.4"
       preflight_command: >-
         git merge-base --is-ancestor HEAD origin/main &&
-        mix hex.audit && mix plumbline.ci && mix docs --warnings-as-errors &&
+        mix hex.audit && mix plumbline && mix docs --warnings-as-errors &&
         HEX_API_KEY=dry-run mix hex.publish --dry-run --yes
     secrets:
       HEX_API_KEY: ${{ secrets.HEX_API_KEY }}

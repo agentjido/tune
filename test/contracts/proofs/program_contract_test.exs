@@ -18,7 +18,7 @@ defmodule Tune.Contracts.ProgramContractTest do
     %{predictor: predictor}
   end
 
-  @tag obligation: "tune.program.I1"
+  @tag obligation: "tune.program.I1", requirement: "tune.program.I1"
   test "program callback contract errors identify invalid declarations and failed writes", %{
     predictor: predictor
   } do
