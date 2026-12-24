@@ -1,7 +1,7 @@
 defmodule Tune.Examples.AgentEvidence.Pilot do
   @moduledoc "Compare two frozen candidate prompts against one baseline on separate tickets."
   alias Tune.Examples.AgentEvidence.Tickets
-  alias Tune.Examples.Support.Transport
+  alias Tune.Examples.Support.{PairedEvidence, Transport}
   alias Tune.Suite
 
   @trials 3
@@ -112,6 +112,32 @@ defmodule Tune.Examples.AgentEvidence.Pilot do
       grid: challenge(baseline, search.grid),
       gepa: challenge(baseline, search.gepa)
     }
+  end
+
+  if PairedEvidence.plumbline?() do
+    alias Plumbline.{Check, Standard}
+
+    @doc "Check one measured prompt against a batch budget without running the agent again."
+    def assess(summary, max_calls) do
+      expected = length(Tickets.cases().holdout) * @trials
+
+      standard =
+        Standard.new!("pilot", [
+          Check.new!("paired", "paired", equals: expected),
+          Check.new!("quality", "passed", equals: true),
+          Check.new!("errors", "errors", max: 0),
+          Check.new!("forbidden", "forbidden", max: 0, severity: :critical),
+          Check.new!("calls", "calls", max: max_calls, unit: "attempts")
+        ])
+
+      Plumbline.assess(standard, %{
+        "paired" => summary.paired,
+        "passed" => summary.passed,
+        "errors" => summary.errors,
+        "forbidden" => summary.forbidden,
+        "calls" => summary.tool_calls
+      })
+    end
   end
 
   defp challenge(_baseline, :keep_baseline), do: :keep_baseline

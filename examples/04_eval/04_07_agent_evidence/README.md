@@ -21,6 +21,12 @@ policy on validation tickets, reloads the artifact and compares it on new
 test tickets. Expect a recommendation for a complete run and a hold on
 interruption. Missing evidence or excessive tool cost also stops acceptance.
 
+[Run with Plumbline](../README.md#run-with-plumbline) to inspect the
+recommendation. The standard requires a complete search, paired evidence,
+better lookup results and a correct answer and lookup on each ticket. The
+cost limit applies to each ticket. For example, `AgentEvidence.run(max_cost: 0)`
+returns a hold with gaps for `agent.test-1.cost` and `agent.test-2.cost`.
+
 ## Offline benchmark
 
 The demo prints a JSON record for each strategy. Both start with a guess.
@@ -54,6 +60,12 @@ before starting three fresh trials on each of the final 30 tickets.
 | Original | 30/90 | 0 | 0 |
 | Grid | 60/90 | 60 | 0 |
 | GEPA | 90/90 | 75 | 15 |
+
+The [pilot](support/pilot.ex) also checks a budget for the whole batch.
+With Plumbline enabled, `Pilot.assess(pilot.gepa, 60)` reports 15 excess
+attempts. A limit of 75 passes. Both assessments use the same measured
+results. They make no new tool calls. These limits illustrate two possible
+policies. They do not change the selected prompt.
 
 Check the answer, source citation, required calls, forbidden calls, maximum
 attempts and verified outcomes. A correct guess can fail. Each pair uses

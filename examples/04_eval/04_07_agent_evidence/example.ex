@@ -2,14 +2,15 @@ defmodule Tune.Examples.AgentEvidence do
   @moduledoc "Check lookup evidence before recommending an agent configuration."
   alias Tune.AgentTrace
   alias Tune.Artifact
-  alias Tune.Examples.Support.Transport
-  alias Tune.Scores.Check
+  alias Tune.Examples.Support.{PairedEvidence, Transport}
   alias Tune.Scores.ToolSuccess
   alias Tune.Scores.ToolUseCorrectness
   alias Tune.Suite
 
+  @test_ids ~w(test-1 test-2)
+
   @rules [
-    answer: {%Check{kind: :equal, path: [:response], value: "open"}, :maximize, 1},
+    answer: {%Tune.Scores.Check{kind: :equal, path: [:response], value: "open"}, :maximize, 1},
     attempts: {%ToolUseCorrectness{}, :maximize, 1},
     completed: {%ToolSuccess{}, :maximize, 1}
   ]
@@ -42,7 +43,7 @@ defmodule Tune.Examples.AgentEvidence do
   def run(opts \\ []) do
     training = tickets(["train-1", "train-2"])
     validation = tickets(["val-1", "val-2"])
-    test = tickets(["test-1", "test-2"])
+    test = tickets(@test_ids)
     original = %{policy: "guess"}
 
     study =
@@ -63,7 +64,7 @@ defmodule Tune.Examples.AgentEvidence do
          {:ok, decoded} <- Artifact.decode(json),
          {:ok, restored} <- Tune.load(decoded, original),
          {:ok, comparison} <- Tune.compare(study, decoded, split: :test) do
-      decision = decide(winner, comparison, Keyword.get(opts, :max_cost, 1))
+      {recommend, assessment} = review(winner, comparison, Keyword.get(opts, :max_cost, 1))
 
       {:ok,
        %{
@@ -71,7 +72,8 @@ defmodule Tune.Examples.AgentEvidence do
          winner: winner,
          restored: restored,
          comparison: comparison,
-         decision: decision,
+         decision: if(recommend, do: :recommend, else: :hold),
+         assessment: assessment,
          rollback: original,
          artifact: json
        }}
@@ -163,21 +165,61 @@ defmodule Tune.Examples.AgentEvidence do
     %{response: "open", tool_calls: calls, cost: length(calls)}
   end
 
-  defp decide(winner, test, max_cost) do
-    complete =
-      winner.complete? and test.complete? and test.case_ids != [] and
-        Enum.all?(test.metrics, fn {_, metric} -> metric.paired_count == length(test.case_ids) end)
+  if PairedEvidence.plumbline?() do
+    alias Plumbline.{Assessment, Check, Standard}
 
-    if complete and Enum.all?(test.challenger.observations, &passes?(&1, max_cost)) and
-         test.metrics.lookup.delta > 0 do
-      :recommend
-    else
-      :hold
+    defp review(winner, test, max_cost) do
+      tickets =
+        for id <- @test_ids do
+          Standard.new!(id, [
+            Check.new!("answer", id <> ".answer", equals: 1),
+            Check.new!("lookup", id <> ".lookup", equals: 1),
+            Check.new!("cost", id <> ".cost", max: max_cost)
+          ])
+        end
+
+      standard =
+        Standard.new!("agent", [
+          Check.new!("search", "search", equals: true),
+          Check.new!("paired", "paired", equals: true),
+          Check.new!("improvement", "lookup", direction: :maximize)
+          | tickets
+        ])
+
+      metric = test.metrics.lookup
+      source = PairedEvidence.source(test, @test_ids)
+
+      facts = %{
+        "search" => winner.complete?,
+        "paired" => source.status == :complete,
+        "lookup" => %{actual: metric.challenger_mean, previous: metric.baseline_mean}
+      }
+
+      scores =
+        for {id, row} <- test.rows,
+            {name, score} <- row.metrics,
+            into: facts,
+            do: {"#{id}.#{name}", score.challenger}
+
+      errors =
+        for {id, row} <- test.rows,
+            {name, %{status: :error}} <- row.metrics,
+            into: %{},
+            do: {"#{id}.#{name}", :score_failed}
+
+      result = Plumbline.assess(standard, scores, errors: errors, evidence: %{"lookup" => source})
+      {Assessment.passed?(result), result}
+    end
+  else
+    defp review(winner, test, max_cost) do
+      passed =
+        winner.complete? and PairedEvidence.source(test, @test_ids).status == :complete and
+          test.metrics.lookup.status == :improved and
+          Enum.all?(test.challenger.observations, fn %{scores: scores} ->
+            scores.lookup == 1 and scores.answer == 1 and scores.cost <= max_cost
+          end)
+
+      {passed, nil}
     end
   end
-
-  defp passes?(%{status: :ok, scores: %{lookup: lookup, answer: answer, cost: cost}}, max_cost),
-    do: lookup == 1 and answer == 1 and cost <= max_cost
-
-  defp passes?(_, _), do: false
 end

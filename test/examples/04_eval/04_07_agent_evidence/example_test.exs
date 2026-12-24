@@ -135,4 +135,68 @@ defmodule Tune.Examples.AgentEvidenceTest do
 
     assert {:ok, %{decision: :hold}} = AgentEvidence.run(runner: runner)
   end
+
+  test "a single wrong answer or costly lookup blocks the candidate, even when averages look good" do
+    for change <- [%{response: "closed"}, %{cost: 2}] do
+      runner = fn target, input ->
+        output = AgentEvidence.host(target, input)
+
+        case {target.policy, input.ticket} do
+          {"lookup", "test-1"} -> Map.put(output, :cost, 0)
+          {"lookup", "test-2"} -> Map.merge(output, change)
+          _ -> output
+        end
+      end
+
+      assert {:ok, %{decision: :hold, comparison: test}} = AgentEvidence.run(runner: runner)
+      assert test.metrics.lookup.status == :improved
+      assert test.metrics.cost.challenger_mean <= 1
+    end
+  end
+
+  if Tune.Examples.Support.PairedEvidence.plumbline?() do
+    alias Plumbline.Assessment
+
+    test "policy checks retain ticket identity and interrupted searches cannot pass" do
+      assert {:ok, %{assessment: ok, decision: :recommend}} = AgentEvidence.run()
+      assert Assessment.passed?(ok)
+
+      {:ok, %{assessment: limited, decision: :hold}} = AgentEvidence.run(max_cost: 0)
+
+      assert Enum.map(Assessment.climb(limited), &{&1.id, &1.gap}) ==
+               [{"agent.test-1.cost", 1}, {"agent.test-2.cost", 1}]
+
+      {:ok, %{assessment: partial, decision: :hold}} = AgentEvidence.run(evaluations: 1)
+      assert Enum.any?(Assessment.climb(partial), &(&1.id == "agent.search"))
+    end
+
+    test "the same 90 trials can meet the quality target and exceed the tool budget" do
+      result = Pilot.run()
+      report = Pilot.assess(result.gepa, 60)
+      assert [%{id: "pilot.calls", actual: 75, gap: 15}] = Assessment.climb(report)
+      refute Assessment.passed?(report)
+      assert Assessment.passed?(Pilot.assess(result.gepa, 75))
+      refute Assessment.passed?(Pilot.assess(result.grid, 75))
+      refute Assessment.passed?(Pilot.assess(%{result.gepa | forbidden: 1}, 75))
+      refute Assessment.passed?(Pilot.assess(%{result.gepa | paired: 89}, 75))
+      refute Assessment.passed?(Pilot.assess(%{result.gepa | errors: 1}, 75))
+    end
+
+    test "a failed lookup score identifies the ticket and blocks use of a partial mean" do
+      runner = fn target, input ->
+        output = AgentEvidence.host(target, input)
+
+        if target.policy == "lookup" and input.ticket == "test-2",
+          do: Map.delete(output, :tool_calls),
+          else: output
+      end
+
+      {:ok, %{assessment: report, decision: :hold}} = AgentEvidence.run(runner: runner)
+      assert report.errors == %{"test-2.lookup" => :score_failed}
+      gaps = Map.new(Assessment.climb(report), &{&1.id, &1})
+      assert gaps["agent.test-2.lookup"].reason == :collection_error
+      assert gaps["agent.improvement"].reason == :incomplete_evidence
+      assert gaps["agent.improvement"].evidence.paired.lookup == 1
+    end
+  end
 end
