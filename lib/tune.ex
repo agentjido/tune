@@ -45,14 +45,8 @@ defmodule Tune do
           metadata: map()
         }
 
-  @type verification :: %{
-          selected: :candidate | :baseline,
-          value: term(),
-          search: Result.t(),
-          validation: Comparison.t(),
-          test: Tune.Evaluation.t(),
-          calls: map()
-        }
+  @typedoc "The report from `verify/1`. Kept as an alias of `Tune.Verification.t()`."
+  @type verification :: Tune.Verification.t()
 
   @model_roles [:model, :teacher, :proposal]
   @options Zoi.keyword(
@@ -207,20 +201,29 @@ defmodule Tune do
     Compiler.preview(tune, input)
   end
 
-  @doc "Evaluates the pipeline target on test data, or on an explicit data role."
-  @spec evaluate(t(), :train | :validation | :test) ::
+  @doc """
+  Evaluates the pipeline target on test data, or on an explicit data role.
+
+  Pass `split: role` as with `compare/3`, for example
+  `evaluate(study, split: :validation)`. A bare role such as
+  `evaluate(study, :validation)` is also accepted.
+  """
+  @spec evaluate(t(), role | [{:split, role}]) ::
           {:ok, Tune.Evaluation.t()} | {:error, Exception.t()}
-  def evaluate(%__MODULE__{} = tune, role \\ :test) do
-    if role in @data_roles do
-      Compiler.evaluate(tune, role)
-    else
-      {:error,
-       Error.Invalid.Option.exception(
-         option: :split,
-         message: "expected #{@split_roles}, got #{inspect(role)}"
-       )}
-    end
-  end
+        when role: :train | :validation | :test
+  def evaluate(tune, split \\ :test)
+
+  def evaluate(%__MODULE__{} = tune, split: role) when role in @data_roles,
+    do: Compiler.evaluate(tune, role)
+
+  def evaluate(%__MODULE__{} = tune, role) when role in @data_roles,
+    do: Compiler.evaluate(tune, role)
+
+  def evaluate(%__MODULE__{}, opts) when is_list(opts),
+    do: split_error("expected only split: #{@split_roles}, got #{inspect(opts)}")
+
+  def evaluate(%__MODULE__{}, role),
+    do: split_error("expected #{@split_roles}, got #{inspect(role)}")
 
   @doc "Runs the selected search and returns one immutable result."
   @spec tune(t()) :: {:ok, Result.t()} | {:error, Exception.t()}
@@ -239,8 +242,7 @@ defmodule Tune do
         Compiler.compare(tune, candidate, split)
 
       _ ->
-        message = "expected only split: #{@split_roles}, got #{inspect(opts)}"
-        {:error, Error.Invalid.Option.exception(option: :split, message: message)}
+        split_error("expected only split: #{@split_roles}, got #{inspect(opts)}")
     end
   end
 
@@ -252,10 +254,7 @@ defmodule Tune do
   keeps the original on ties and evaluates only the selected value on test.
   The search, validation and test share one deadline and managed call limit.
 
-  The report holds the search `Tune.Result`, the validation `Tune.Comparison`
-  and the test `Tune.Evaluation` of the selected value. `:selected` is
-  `:candidate` or `:baseline`, `:value` is the selected value and `:calls`
-  counts model calls by role.
+  Returns a `Tune.Verification` report.
 
   Use `verify/1` and `dump_verified/1` to decide whether to deploy a search
   result. `tune/1`, `compare/3` and `dump/1` run the same steps one at a time
@@ -271,8 +270,11 @@ defmodule Tune do
   `:keep_baseline`. Incomplete or inconsistent evidence returns an error.
   The host decides whether the test evidence justifies using the artifact.
   This function does not rerun the study or authenticate external data.
+
+  A plain map with the same fields as `Tune.Verification` is still accepted
+  for reports from earlier Tune versions. This form is deprecated.
   """
-  @spec dump_verified(verification()) ::
+  @spec dump_verified(Tune.Verification.t() | map()) ::
           {:ok, Artifact.t()} | :keep_baseline | {:error, Exception.t()}
   def dump_verified(report), do: Tune.Pipeline.Verification.dump(report)
 
@@ -283,6 +285,9 @@ defmodule Tune do
   @doc "Validates an artifact and applies it to fresh application code."
   @spec load(Artifact.t(), term()) :: {:ok, term()} | {:error, Exception.t()}
   def load(%Artifact{} = artifact, fresh_target), do: Artifact.apply(artifact, fresh_target)
+
+  defp split_error(message),
+    do: {:error, Error.Invalid.Option.exception(option: :split, message: message)}
 
   defp positive_weight?({name, weight}) when is_atom(name) and is_number(weight),
     do: weight > 0
