@@ -180,7 +180,7 @@ defmodule Tune.MixProject do
       {:zoi, "~> 0.19"},
       {:splode, "~> 0.3"},
       {:phoenix_playground, "~> 0.1.9", optional: true},
-      {:plug, "~> 1.20 and >= 1.20.4", optional: true},
+      {:plug, "~> 1.21", optional: true},
       {:nx, "~> 1.0", only: :test},
       {:axon, "~> 0.9", only: :test},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
