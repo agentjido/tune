@@ -32,7 +32,7 @@ Benchee. Both packages are test dependencies. Native Mix supplies the coverage r
 ExCoveralls was added after this trial for optional local exports.
 
 - Check the [API declarations](../../test/plumbline) for Tune and Tune.Program.
-  Keep the [components](../../components.md) and [usage rules](../../usage-rules.md)
+  Keep the [components](../../README.md#components) and [usage rules](../../usage-rules.md)
   consistent with the public interface.
 - Run the example tests and check both contracts. Covenant checks the bindings
   for [saved replay](../../test/contracts/tune/replay.obligations.md) and

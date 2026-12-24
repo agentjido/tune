@@ -149,6 +149,13 @@ application owns credentials, tools, side effects, and deployment. Tune has no
 Jido dependency; a [Jido](https://github.com/agentjido/jido) host passes its
 own run function to Tune.
 
+## Components
+
+| Component | Owns |
+| --- | --- |
+| [`Tune`](guides/getting_started.md) | Study construction, evaluation, search and verification. |
+| [`Tune.Program`](guides/programs.md) | Program signatures, named parameters and the execution callback contract. |
+
 ## Documentation
 
 - [Getting started](guides/getting_started.md) — tune one setting and save it
