@@ -823,6 +823,23 @@ defmodule Tune.PublicAPITest do
     @spec start(keyword()) :: {:error, term()} | {:ok, pid()}
   end
 
+  public_api Tune.Verification do
+    @struct calls: :required,
+            search: :required,
+            selected: :required,
+            test: :required,
+            validation: :required,
+            value: :required
+    @type t() :: %Tune.Verification{
+            calls: map(),
+            search: Tune.Result.t(),
+            selected: :candidate | :baseline,
+            test: Tune.Evaluation.t(),
+            validation: Tune.Comparison.t(),
+            value: term()
+          }
+  end
+
   internal(Tune.UI.ArtifactController)
 
   internal(Tune.UI.ArtifactLive.Index)

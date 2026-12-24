@@ -10,7 +10,7 @@ defmodule Tune.Pipeline.Verification do
   alias Tune.Search.Study
 
   @doc "Searches and evaluates the selected candidate on held-out data."
-  @spec run(Tune.t()) :: {:ok, map()} | {:error, Exception.t()}
+  @spec run(Tune.t()) :: {:ok, Tune.Verification.t()} | {:error, Exception.t()}
   def run(%{runner: :replay}), do: invalid("saved rows support evaluation only")
 
   def run(tune) do
@@ -37,7 +37,7 @@ defmodule Tune.Pipeline.Verification do
          {:ok, test} <- Tune.evaluate(final),
          :ok <- complete(valid?(test), :test) do
       {:ok,
-       %{
+       %Tune.Verification{
          selected: if(improved, do: :candidate, else: :baseline),
          value: target,
          search: search,
@@ -54,7 +54,8 @@ defmodule Tune.Pipeline.Verification do
   end
 
   @doc "Exports the selected value only when the verification evidence is complete."
-  @spec dump(map()) :: {:ok, Tune.Artifact.t()} | :keep_baseline | {:error, Exception.t()}
+  @spec dump(Tune.Verification.t() | map()) ::
+          {:ok, Tune.Artifact.t()} | :keep_baseline | {:error, Exception.t()}
   def dump(%{
         selected: selected,
         value: value,

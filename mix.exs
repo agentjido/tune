@@ -57,6 +57,7 @@ defmodule Tune.MixProject do
           Tune.Result,
           Tune.Comparison,
           Tune.Evaluation,
+          Tune.Verification,
           Tune.Observation,
           Tune.Artifact,
           Tune.Prepared

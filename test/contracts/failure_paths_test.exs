@@ -319,6 +319,27 @@ defmodule Tune.Contracts.FailurePathsTest do
              Tune.evaluate(study, "test")
 
     assert message =~ "expected :train, :validation, or :test"
+
+    for opts <- [[split: :holdout], [split: :test, seed: 1], [role: :test]] do
+      assert {:error, %Error.Invalid.Option{option: :split, message: message}} =
+               Tune.evaluate(study, opts)
+
+      assert message =~ "expected only split: :train, :validation, or :test, got #{inspect(opts)}"
+    end
+  end
+
+  test "evaluate/2 takes split: like compare/3 and keeps the bare role" do
+    study =
+      Tune.new(%{}, run: fn _, input -> input end)
+      |> Tune.data(train: [1], validation: [2, 4], test: [8])
+      |> Tune.score(:value, & &1)
+
+    assert {:ok, keyword} = Tune.evaluate(study, split: :validation)
+    assert {:ok, bare} = Tune.evaluate(study, :validation)
+    assert keyword.summaries.value.mean == 3
+    assert bare.summaries.value.mean == 3
+    assert {:ok, default} = Tune.evaluate(study)
+    assert default.summaries.value.mean == 8
   end
 
   test "comparison rejects replay studies before reading the saved rows" do
