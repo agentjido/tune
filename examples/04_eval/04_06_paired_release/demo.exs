@@ -1,4 +1,5 @@
-{:ok, %{comparison: comparison, decision: decision}} = Tune.Examples.ReleaseGate.run()
+{:ok, result} = Tune.Examples.ReleaseGate.run()
+comparison = result.comparison
 route = comparison.metrics.route
 
 IO.puts(
@@ -6,4 +7,13 @@ IO.puts(
 )
 
 IO.puts("Critical case #{comparison.rows["critical"].metrics.route.status}")
-IO.puts("Release decision #{decision}")
+IO.puts("Release decision #{result.decision}")
+
+if Tune.Examples.Support.PairedEvidence.plumbline?() do
+  [%{id: id, actual: score, target: %{equals: target}}] =
+    Plumbline.Assessment.climb(result.assessment)
+
+  IO.puts("Plumbline held #{id}. Score #{score}, required #{target}.")
+else
+  IO.puts("Using the plain Elixir rule. Set TUNE_PLUMBLINE_PATH to run the Plumbline policy.")
+end

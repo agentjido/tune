@@ -5,6 +5,9 @@ defmodule Tune.Examples.PairedReleaseTest do
 
   alias Tune.Examples.ReleaseGate
 
+  defp corrected(%{policy: :challenger}, :critical), do: "risk-review"
+  defp corrected(config, row), do: ReleaseGate.route(config, row)
+
   test "reject a critical regression despite an improved mean and compare the same ordered cases" do
     assert {:ok, %{decision: :hold_critical_regression, comparison: paired}} = ReleaseGate.run()
     ids = ["critical", "standard", "overflow"]
@@ -43,13 +46,85 @@ defmodule Tune.Examples.PairedReleaseTest do
   end
 
   test "promote a winner that improves the mean and keeps the critical route correct" do
+    assert {:ok, %{decision: :promote, comparison: paired}} =
+             ReleaseGate.run(runner: &corrected/2)
+
+    assert paired.rows["critical"].metrics.route.status == :tied
+  end
+
+  test "correct critical answers alone cannot promote a tie" do
+    runner = fn _, row -> ReleaseGate.route(%{policy: :baseline}, row) end
+    assert {:ok, %{decision: :hold, comparison: paired}} = ReleaseGate.run(runner: runner)
+    assert paired.rows["critical"].metrics.route.challenger == 1
+    assert paired.metrics.route.delta == 0
+  end
+
+  test "a tie on two wrong critical answers cannot authorize a release" do
     runner = fn
-      %{policy: :challenger}, :critical -> "risk-review"
+      _, :critical -> "general"
       config, row -> ReleaseGate.route(config, row)
     end
 
-    assert {:ok, %{decision: :promote, comparison: paired}} = ReleaseGate.run(runner: runner)
-    assert paired.rows["critical"].metrics.route.status == :tied
+    assert {:ok, %{decision: :hold, comparison: comparison}} = ReleaseGate.run(runner: runner)
+    assert comparison.metrics.route.status == :improved
+    assert comparison.rows["critical"].metrics.route.status == :tied
+  end
+
+  test "require every planned score pair even when the critical answer is correct" do
+    for policy <- [:baseline, :challenger] do
+      runner = fn
+        %{policy: ^policy}, :overflow -> {:error, :unavailable}
+        config, row -> corrected(config, row)
+      end
+
+      assert {:ok, %{decision: :hold_incomplete, comparison: comparison}} =
+               ReleaseGate.run(runner: runner)
+
+      assert comparison.complete?
+      assert comparison.metrics.route.paired_count == 2
+      assert comparison.metrics.route.status == :improved
+    end
+
+    changed = List.update_at(ReleaseGate.holdout(), -1, &%{&1 | id: "substitute"})
+
+    assert {:ok, %{decision: :hold_incomplete, comparison: swapped}} =
+             ReleaseGate.run(runner: &corrected/2, holdout: changed)
+
+    assert swapped.metrics.route.paired_count == 3
+  end
+
+  if Tune.Examples.Support.PairedEvidence.plumbline?() do
+    alias Plumbline.Assessment
+
+    test "the assessment shows the critical gap and clears it only on a fresh comparison" do
+      {:ok, %{assessment: before}} = ReleaseGate.run()
+      refute Assessment.passed?(before)
+      assert [%{id: "release.critical", status: :drift, actual: 0}] = Assessment.climb(before)
+
+      {:ok, %{assessment: after_fix, decision: :promote}} = ReleaseGate.run(runner: &corrected/2)
+      assert Assessment.passed?(after_fix)
+      assert Assessment.climb(after_fix) == []
+    end
+
+    test "missing and failed observations remain distinct and partial means are unknown" do
+      runner = fn
+        %{policy: :baseline}, :critical -> {:error, :unavailable}
+        config, row -> ReleaseGate.route(config, row)
+      end
+
+      {:ok, %{assessment: missing}} = ReleaseGate.run(holdout: tl(ReleaseGate.holdout()))
+      {:ok, %{assessment: failed}} = ReleaseGate.run(runner: runner)
+      assert missing.errors == %{}
+      assert map_size(failed.errors) == 1
+
+      for {report, reason} <- [{missing, :missing_evidence}, {failed, :collection_error}] do
+        assert [%{id: "release.critical", status: :unknown, reason: ^reason} | _] =
+                 Assessment.climb(report)
+
+        assert Enum.any?(report.results, &(&1.id == "release.accuracy" and &1.status == :unknown))
+        refute Assessment.passed?(report)
+      end
+    end
   end
 
   test "duplicate IDs and expired deadlines prevent holdout evaluation" do
