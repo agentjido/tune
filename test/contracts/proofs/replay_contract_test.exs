@@ -1,7 +1,7 @@
 defmodule Tune.Contracts.ReplayContractTest do
   use ExUnit.Case, async: true
 
-  @tag obligation: "tune.replay.I1"
+  @tag obligation: "tune.replay.I1", requirement: "tune.replay.I1"
   test "replays input and output directly with two independent metrics and no target calls" do
     study =
       [%{"id" => "saved", "input" => "question", "output" => "answer", "expected" => "answer"}]

@@ -30,7 +30,9 @@ Use `Tune.new/2` for a runnable target. The builder returns a new study on
 each call. Keep the returned value. Use separate training, validation and
 test inputs. Reserve test data for the final comparison. Use `Tune.verify/1`
 to evaluate the selected candidate and `Tune.dump_verified/1` to export it.
-If the result is `:keep_baseline`, retain the current target.
+If the result is `:keep_baseline`, retain the current target. The
+`Tune.tune/1`, `Tune.compare/3` and `Tune.dump/1` steps export a winner
+without this check. Use them to inspect each stage.
 
 ## Implement a program
 

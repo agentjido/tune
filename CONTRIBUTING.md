@@ -15,20 +15,20 @@ commands and results in the pull request. Follow the design rules in
 `AGENTS.md`.
 
 CI runs Elixir 1.18.4 with OTP 27 and Elixir 1.20.4 with OTP 29.
-Run `mix plumbline.ci` with Elixir 1.20. Mix installs Plumbline from Hex
+Run `mix plumbline` with Elixir 1.20. Mix installs Plumbline from Hex
 for development and tests.
 
 The selection contract checks both score directions, ties and small gains.
-Run `mix plumbline --only obligations` to check it. The separate
+Run `mix plumbline --only behavior` to check it. The separate
 `Tune.Checks.VerifiedExport` step uses the production build. It checks
 selection and JSON reload with different candidate orders, worker counts
 and test scores. Run it with
 `MIX_ENV=prod mix run --no-start checks/verified_export.exs`.
 Both commands work offline after dependency setup.
 
-Keep the approved checks in `test/plumbline/standard.lock`. Review
-`mix plumbline --report` and `mix plumbline.lock` after a full passing run.
-Submit any stronger lock for review with its evidence.
+Keep the approved checks in `.plumbline.exs` and the public API contracts
+in `test/plumbline/`. Review a changed contract as a public API change.
+Submit any stronger standard for review with its evidence.
 
 Use a versioned sample to reproduce issues with artifacts. Replace
 credentials, private prompts, and user data with sample values.

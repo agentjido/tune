@@ -1,7 +1,7 @@
 defmodule Tune.SelectionContractTest do
   use ExUnit.Case, async: true
 
-  @moduletag obligation: "tune.selection.I1"
+  @moduletag obligation: "tune.selection.I1", requirement: "tune.selection.I1"
   @scores [0.1, 0.2, 0.3]
   @orders for a <- @scores, b <- @scores, c <- @scores, a != b, b != c, a != c, do: [a, b, c]
 

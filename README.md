@@ -117,8 +117,11 @@ Map.take(report.metrics.accuracy, [:baseline_mean, :challenger_mean, :status])
 ```
 
 Builder calls such as `Tune.data/2` and `Tune.vary/2` only return a new
-`%Tune{}` value. Work happens in `Tune.evaluate/2`, `Tune.tune/1`, and
-`Tune.compare/3`. The [getting started guide](guides/getting_started.md)
+`%Tune{}` value. Work happens in `Tune.evaluate/2`, `Tune.tune/1`,
+`Tune.compare/3`, and `Tune.verify/1`. This example runs each step and
+exports the winner whatever the test result. To decide whether to deploy,
+use `Tune.verify/1` and `Tune.dump_verified/1`, which keep the baseline when
+the candidate does not improve on validation data. The [getting started guide](guides/getting_started.md)
 walks through each step and shows how to load the saved JSON.
 
 ## Features

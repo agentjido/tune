@@ -84,12 +84,42 @@ defmodule Tune.EdgePathsTest do
              study |> Tune.limit(model_calls: 0) |> Tune.compare(%Result{}, split: :test)
   end
 
+  test "builders accumulate declarations and reject invalid shapes with ArgumentError" do
+    study = Tune.new(%{}, model: "first", model: "second", teacher: "teacher")
+    assert study.models == %{model: "first", teacher: "teacher"}
+
+    assert study |> Tune.data(train: [1]) |> Tune.data(test: [2]) |> Map.fetch!(:data) ==
+             %{train: [1], test: [2]}
+
+    assert_raise ArgumentError, "unknown data role :holdout", fn ->
+      Tune.data(study, holdout: [1])
+    end
+
+    assert Tune.select(study, weighted: [a: 2, b: 0.5]).selector == {:weighted, %{a: 2, b: 0.5}}
+
+    for selector <- [
+          [best: :a],
+          [weighted: [a: 1], tie: :first],
+          [weighted: %{a: 1}],
+          [weighted: []],
+          [weighted: [:a]],
+          [weighted: [a: 0]]
+        ] do
+      assert_raise ArgumentError, fn -> Tune.select(study, selector) end
+    end
+
+    assert_raise ArgumentError, "run: expected a function of arity 1 or 2", fn ->
+      Tune.new(%{}, run: fn _, _, _ -> :ok end)
+    end
+  end
+
   test "invalid callback contracts fail safely" do
     study = Tune.replay([@row])
     assert_raise ArgumentError, fn -> Tune.score(study, :x, 1) end
     assert_raise ArgumentError, fn -> Tune.score(study, :x, & &1, range: {1, 1}) end
     assert_raise ArgumentError, fn -> Tune.score(study, :x, & &1, argument: :prediction) end
     assert_raise ArgumentError, fn -> Tune.select(study, weighted: [x: -1]) end
+    assert_raise ArgumentError, fn -> Tune.score(Tune.score(study, :x, & &1), :x, & &1) end
     assert_raise ArgumentError, fn -> Tune.search(study, :grid, [:x]) end
 
     for metric <- [
