@@ -7,10 +7,8 @@ so the run needs no credentials or network after .agents/setup.
 
 Full (default), in order, stopping at the first failure:
   Elixir 1.20, mix test, mix test.examples, mix quality,
-  mix plumbline.package_rules, mix docs --warnings-as-errors,
-  mix plumbline.ci, mix plumbline, mix plumbline.climb
-  mix plumbline.ci compares test/plumbline/standard.lock with the copy on
-  TUNE_BASE_REF (default origin/main) when that ref exists.
+  mix plumbline --only package_rules, mix docs --warnings-as-errors,
+  mix plumbline, mix plumbline.climb
 --quick: mix test test/tune/grid_search_test.exs test/property --seed N
   N is TUNE_SEED or a random seed recorded in the summary.
 
@@ -33,21 +31,12 @@ if [[ "$scope" == quick ]]; then
   run_set info.seed "$seed"
   run_test_step quick mix test test/tune/grid_search_test.exs test/property --seed "$seed"
 else
-  base="${TUNE_BASE_REF:-origin/main}"
-  if git -C "$ROOT" cat-file -e "$base:test/plumbline/standard.lock" 2>/dev/null; then
-    git -C "$ROOT" show "$base:test/plumbline/standard.lock" >"$RUN_DIR/base.lock"
-    GUARD+=(PLUMBLINE_BASE_LOCK="$RUN_DIR/base.lock")
-    run_set info.base_lock "compared with $base $(git -C "$ROOT" rev-parse --short "$base")"
-  else
-    run_set info.base_lock "not run: $base has no test/plumbline/standard.lock"
-  fi
   run_step toolchain require_elixir 1.20
   run_test_step test mix test
   run_test_step examples mix test.examples
   run_step quality mix quality
-  run_step package-rules mix plumbline.package_rules
+  run_step package-rules mix plumbline --only package_rules
   run_step docs mix docs --warnings-as-errors
-  run_step plumbline.ci mix plumbline.ci
   run_step plumbline mix plumbline
   run_step plumbline.climb mix plumbline.climb
 fi

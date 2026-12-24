@@ -44,7 +44,8 @@ lock_digest() {
 }
 
 locked_version() {
-  sed -nE "s/^ *\"$1\": \{:hex, :$1, \"([^\"]+)\".*/\1/p" "$ROOT/mix.lock" 2>/dev/null | head -1
+  sed -nE -e "s/^ *\"$1\": \{:git, \"[^\"]+\", \"([[:xdigit:]]+)\".*/\1/p" \
+    -e "s/^ *\"$1\": \{:hex, :$1, \"([^\"]+)\".*/\1/p" "$ROOT/mix.lock" 2>/dev/null | head -1
 }
 
 elixir_version() {

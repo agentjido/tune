@@ -76,9 +76,8 @@ log paths, never log contents.
 .agents/setup && .agents/verify --quick && .agents/summarize --json
 ```
 
-Hosted CI still covers Elixir 1.18 with OTP 27 and the Plumbline base-lock
-comparison for pull requests. Locally that comparison uses `origin/main` or
-`TUNE_BASE_REF`. Run `.agents/tests/commands_test.sh` after changing the
+Hosted CI also tests Elixir 1.18 with OTP 27.
+Run `.agents/tests/commands_test.sh` after changing the
 scripts. It uses stub tools and needs no Elixir.
 
 ## Architecture & Structure
