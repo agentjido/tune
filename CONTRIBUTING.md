@@ -37,7 +37,7 @@ Run `mix plumbline --only test_suite` to check it. The separate
 `Tune.Checks.VerifiedExport` step uses the production build. It checks
 selection and JSON reload with different candidate orders, worker counts
 and test scores. Run it with
-`MIX_ENV=prod mix run --no-start checks/verified_export.exs`.
+`MIX_ENV=prod mix run --no-start test/plumbline/verified_export.exs`.
 Both commands work offline after dependency setup.
 
 Review changes to [.plumbline.exs](.plumbline.exs) and the
@@ -47,11 +47,10 @@ API declarations for [Tune](test/plumbline/tune_test.exs) and
 and all three selection scenarios. Plumbline 1.0 reads these declarations
 directly. It no longer compares a separate standard lock with the base commit.
 
-Run `mix run --no-start checks/assess.exs` for a fresh local assessment.
-Append `--github` to include read-only checks of the current main revision,
-branch rules, required jobs and Actions permissions. This requires a signed-in
-GitHub CLI. The job results and branch requirements each cover all three
-configured jobs.
+Run `mix plumbline` for the local assessment. To include the built-in
+GitHub checks, sign in with the GitHub CLI and run
+`mix plumbline --github agentjido/tune`. This checks repository settings
+and default branch protection. Use GitHub Actions to inspect individual jobs.
 
 Use a versioned sample to reproduce issues with artifacts. Replace
 credentials, private prompts, and user data with sample values.
