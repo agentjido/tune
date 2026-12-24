@@ -19,7 +19,7 @@ defmodule Tune.VerificationTest do
   end
 
   test "selection uses validation only, even if test favors the original" do
-    assert {:ok, report} = Tune.verify(study())
+    assert {:ok, %Tune.Verification{} = report} = Tune.verify(study())
     assert report.selected == :candidate
     assert report.value.v == 1
     assert report.validation.metrics.loss.delta == -1
@@ -29,6 +29,14 @@ defmodule Tune.VerificationTest do
     assert {:ok, %{v: 1}} = Tune.load(candidate, study().target)
     assert_received {:ran, 1, 0}
     refute_received {:ran, 0, 0}
+  end
+
+  test "a plain map with the report fields is still accepted by dump_verified/1" do
+    assert {:ok, report} = Tune.verify(study())
+    legacy = Map.from_struct(report)
+    refute is_struct(legacy)
+    assert Tune.dump_verified(legacy) == Tune.dump_verified(report)
+    assert {:error, _} = Tune.dump_verified(%{legacy | selected: :baseline})
   end
 
   test "a loss or tie never exports the search challenger" do
