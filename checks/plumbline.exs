@@ -1,21 +1,12 @@
 defmodule Tune.Checks.VerifiedExport do
-  @moduledoc false
+  @moduledoc "Verify selection and reload the JSON artifact in the production build."
   @behaviour Plumbline.Plugin
 
-  alias Plumbline.Contract.{Context, Spec}
-
-  @script "checks/verified_export.exs"
+  alias Plumbline.{Check, Command}
 
   @impl true
-  @spec plan(Context.t(), keyword()) :: {:ok, Spec.t()}
-  def plan(_context, []) do
-    {:ok,
-     %Spec{
-       args: ["run", "--no-start", @script],
-       env: [{"MIX_ENV", "prod"}],
-       description: "Verify selection and reload the JSON artifact in the production build.",
-       inputs: [glob: "checks/**/*.exs"],
-       settings: %{script: Plumbline.Digest.files([@script])}
-     }}
-  end
+  def check, do: Check.new!(:required, "verified_export", equals: 0)
+
+  @impl true
+  def command, do: Command.mix(["run", "--no-start", "checks/verified_export.exs"], :prod)
 end

@@ -30,10 +30,9 @@ Run Mix commands from the repository root.
 
 - `mix deps.get` - Install dependencies
 - `mix test` - Run ordinary tests and properties with scripted responses
-- Use Elixir 1.20 and the Hex release of Plumbline. Run `mix plumbline.ci`,
-  then `mix plumbline` and `mix plumbline.climb`. Fix the first failure and repeat.
-  Keep the sibling Plumbline checkout intact.
-  See the [reference run](docs/progress/2026-12-15-plumbline-reference.md).
+- Use Elixir 1.20 and the pinned Plumbline Git revision. Run `mix plumbline`
+  and `mix plumbline.climb --agent --limit 1`. See [Contributing](CONTRIBUTING.md)
+  for the local path override. Keep the sibling Plumbline checkout intact.
 - `mix plumbline --only coverage --agent` - Rank missed source lines in JSON.
   Omit `--agent` for a text report. Native Mix sets the CI result.
 - `mix coverage.json` - Export local ExCoveralls data for external analysis.
