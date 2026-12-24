@@ -3,7 +3,8 @@ defmodule Tune do
   Lazy evaluation and search pipelines for Elixir values and LLM programs.
 
   Start with `new/2`, add declarations, and end with `preview/2`, `evaluate/2`,
-  `tune/1`, or `compare/3`. Builder calls only return a new `%Tune{}` value.
+  `tune/1`, `compare/3`, or `verify/1`. Builder calls only return a new
+  `%Tune{}` value.
   """
 
   alias Tune.Artifact
@@ -44,21 +45,40 @@ defmodule Tune do
           metadata: map()
         }
 
+  @type verification :: %{
+          selected: :candidate | :baseline,
+          value: term(),
+          search: Result.t(),
+          validation: Comparison.t(),
+          test: Tune.Evaluation.t(),
+          calls: map()
+        }
+
+  @model_roles [:model, :teacher, :proposal]
   @options Zoi.keyword(
              [
                run: Zoi.function() |> Zoi.nullable(),
                on_progress: Zoi.function(arity: 1) |> Zoi.nullable(),
                cancel: Zoi.function(arity: 0) |> Zoi.nullable(),
-               metadata: Zoi.map() |> Zoi.default(%{}),
-               model: Zoi.any(),
-               teacher: Zoi.any(),
-               proposal: Zoi.any()
-             ],
+               metadata: Zoi.map() |> Zoi.default(%{})
+             ] ++ for(role <- @model_roles, do: {role, Zoi.any()}),
              unrecognized_keys: :error
            )
   @data_roles [:train, :validation, :test]
+  @split_roles @data_roles
+               |> Enum.map(&inspect/1)
+               |> then(&"#{Enum.join(Enum.drop(&1, -1), ", ")}, or #{List.last(&1)}")
 
-  @doc "Creates a lazy Tune pipeline."
+  @doc """
+  Creates a lazy Tune pipeline.
+
+  Without `run:`, the target must be a `Tune.Program` or predictor. With
+  `run:`, pass a function of arity 1 or 2. Tune calls it with the candidate
+  value, or with the candidate value and the case input, and passes its return
+  value to the scores as the output. A raised error marks only that case as
+  failed. `:model`, `:teacher` and `:proposal` set the model configurations.
+  If an option repeats, the first value wins.
+  """
   @spec new(term(), keyword()) :: t()
   def new(target, opts \\ []) when is_list(opts) do
     parsed =
@@ -67,15 +87,15 @@ defmodule Tune do
         {:error, error} -> raise ArgumentError, Exception.message(error)
       end
 
+    if parsed[:run] && not is_function(parsed[:run], 1) && not is_function(parsed[:run], 2),
+      do: raise(ArgumentError, "run: expected a function of arity 1 or 2")
+
     %__MODULE__{
       target: target,
       runner: parsed[:run],
       on_progress: parsed[:on_progress],
       cancel: parsed[:cancel],
-      models:
-        opts
-        |> Keyword.take([:model, :teacher, :proposal])
-        |> Map.new(),
+      models: parsed |> Keyword.take(@model_roles) |> Map.new(),
       metadata: parsed[:metadata]
     }
   end
@@ -84,7 +104,12 @@ defmodule Tune do
   @spec data(t(), keyword() | map()) :: t()
   def data(%__MODULE__{} = tune, data) when is_list(data) or is_map(data) do
     data = Map.new(data)
-    ensure_map_keys!(data, @data_roles, "data")
+
+    case Map.keys(data) -- @data_roles do
+      [] -> :ok
+      [role | _] -> raise ArgumentError, "unknown data role #{inspect(role)}"
+    end
+
     Enum.each(data, fn {role, source} -> validate_source!(role, source) end)
     %{tune | data: Map.merge(tune.data, data)}
   end
@@ -128,20 +153,25 @@ defmodule Tune do
     %{tune | scores: tune.scores ++ [Score.new!(name, metric, opts)]}
   end
 
-  @doc "Selects the score policy used to compare candidates."
-  @spec select(t(), atom() | keyword()) :: t()
+  @doc """
+  Selects the score policy used to compare candidates.
+
+  Pass one score name, or `weighted: [name: weight, ...]` with positive
+  weights. Any other value raises `ArgumentError`.
+  """
+  @spec select(t(), atom() | [{:weighted, [{atom(), number()}]}]) :: t()
   def select(%__MODULE__{} = tune, name) when is_atom(name),
     do: %{tune | selector: {:score, name}}
 
-  def select(%__MODULE__{} = tune, weighted: weights) when is_list(weights) do
-    if weights == [] or
-         Enum.any?(weights, fn {name, weight} ->
-           not is_atom(name) or not is_number(weight) or weight <= 0
-         end) do
-      raise ArgumentError, "weighted selection requires score names and positive weights"
-    end
+  def select(%__MODULE__{} = tune, weighted: [_ | _] = weights) do
+    if Enum.all?(weights, &positive_weight?/1),
+      do: %{tune | selector: {:weighted, Map.new(weights)}},
+      else: raise(ArgumentError, "weighted selection requires score names and positive weights")
+  end
 
-    %{tune | selector: {:weighted, Map.new(weights)}}
+  def select(%__MODULE__{}, selector) do
+    raise ArgumentError,
+          "expected a score name or weighted: [name: weight], got #{inspect(selector)}"
   end
 
   @doc "Selects a search strategy without starting it."
@@ -154,7 +184,14 @@ defmodule Tune do
     %{tune | strategy: {strategy, opts}}
   end
 
-  @doc "Adds explicit work limits."
+  @doc """
+  Adds explicit work limits.
+
+  Accepted keys are `:model_calls`, `:evaluations`, `:cases`, `:steps`,
+  `:concurrency`, `:row_timeout` and `:row_calls` (milliseconds for
+  `:row_timeout`), `:deadline` in milliseconds or `:infinity`, and `:seed`.
+  Unknown keys and invalid values raise `ArgumentError`.
+  """
   @spec limit(t(), keyword() | map()) :: t()
   def limit(%__MODULE__{} = tune, limits) when is_list(limits) or is_map(limits) do
     case Limits.cast(Map.new(limits)) do
@@ -180,7 +217,7 @@ defmodule Tune do
       {:error,
        Error.Invalid.Option.exception(
          option: :split,
-         message: "expected :train, :validation, or :test, got #{inspect(role)}"
+         message: "expected #{@split_roles}, got #{inspect(role)}"
        )}
     end
   end
@@ -202,7 +239,8 @@ defmodule Tune do
         Compiler.compare(tune, candidate, split)
 
       _ ->
-        {:error, Error.Invalid.Option.exception(option: :split, message: "choose a split")}
+        message = "expected only split: #{@split_roles}, got #{inspect(opts)}"
+        {:error, Error.Invalid.Option.exception(option: :split, message: message)}
     end
   end
 
@@ -213,8 +251,17 @@ defmodule Tune do
   incomplete stages and failed checks. Scores both targets again on validation,
   keeps the original on ties and evaluates only the selected value on test.
   The search, validation and test share one deadline and managed call limit.
+
+  The report holds the search `Tune.Result`, the validation `Tune.Comparison`
+  and the test `Tune.Evaluation` of the selected value. `:selected` is
+  `:candidate` or `:baseline`, `:value` is the selected value and `:calls`
+  counts model calls by role.
+
+  Use `verify/1` and `dump_verified/1` to decide whether to deploy a search
+  result. `tune/1`, `compare/3` and `dump/1` run the same steps one at a time
+  and export the result without a validation check.
   """
-  @spec verify(t()) :: {:ok, map()} | {:error, Exception.t()}
+  @spec verify(t()) :: {:ok, verification()} | {:error, Exception.t()}
   def verify(%__MODULE__{} = tune), do: Tune.Pipeline.Verification.run(tune)
 
   @doc """
@@ -225,7 +272,8 @@ defmodule Tune do
   The host decides whether the test evidence justifies using the artifact.
   This function does not rerun the study or authenticate external data.
   """
-  @spec dump_verified(map()) :: {:ok, Artifact.t()} | :keep_baseline | {:error, Exception.t()}
+  @spec dump_verified(verification()) ::
+          {:ok, Artifact.t()} | :keep_baseline | {:error, Exception.t()}
   def dump_verified(report), do: Tune.Pipeline.Verification.dump(report)
 
   @doc "Builds a versioned artifact from a completed tuning result."
@@ -236,18 +284,16 @@ defmodule Tune do
   @spec load(Artifact.t(), term()) :: {:ok, term()} | {:error, Exception.t()}
   def load(%Artifact{} = artifact, fresh_target), do: Artifact.apply(artifact, fresh_target)
 
+  defp positive_weight?({name, weight}) when is_atom(name) and is_number(weight),
+    do: weight > 0
+
+  defp positive_weight?(_), do: false
+
   defp validate_source!(_role, source) when is_function(source, 0), do: :ok
 
   defp validate_source!(role, source) do
     if is_nil(Enumerable.impl_for(source)) do
       raise ArgumentError, "#{role} data must implement Enumerable or be a zero-arity function"
-    end
-  end
-
-  defp ensure_map_keys!(map, allowed, name) do
-    case Map.keys(map) -- allowed do
-      [] -> :ok
-      [key | _] -> raise ArgumentError, "unknown #{name} option #{inspect(key)}"
     end
   end
 end

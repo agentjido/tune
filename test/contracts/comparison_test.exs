@@ -234,7 +234,13 @@ defmodule Tune.Contracts.ComparisonTest do
       |> Tune.score(:score, fn _ -> 0 end)
 
     winner = %Result{value: 2}
-    assert {:error, %Tune.Error.Invalid.Option{option: :split}} = Tune.compare(study, winner, [])
+
+    for opts <- [[], [split: :holdout], [split: :test, timeout: 1000]] do
+      assert {:error, %Tune.Error.Invalid.Option{option: :split, message: message}} =
+               Tune.compare(study, winner, opts)
+
+      assert message =~ "expected only split: :train, :validation, or :test, got #{inspect(opts)}"
+    end
 
     assert {:error, %Tune.Error.Invalid.Option{option: :test}} =
              Tune.compare(study, winner, split: :test)

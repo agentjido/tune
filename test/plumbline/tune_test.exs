@@ -34,7 +34,7 @@ defmodule Plumbline.TuneTest do
             {:ok, Tune.Comparison.t()} | {:error, Exception.t()}
     @spec data(t(), keyword() | map()) :: t()
     @spec dump(Tune.Result.t()) :: {:ok, Tune.Artifact.t()} | {:error, Exception.t()}
-    @spec dump_verified(map()) ::
+    @spec dump_verified(verification()) ::
             {:ok, Tune.Artifact.t()} | :keep_baseline | {:error, Exception.t()}
     @function evaluate: 1
     @spec evaluate(t(), :train | :validation | :test) ::
@@ -51,9 +51,17 @@ defmodule Plumbline.TuneTest do
     @spec score(t(), atom(), function() | module() | struct(), keyword()) :: t()
     @function search: 2
     @spec search(t(), atom() | module(), keyword()) :: t()
-    @spec select(t(), atom() | keyword()) :: t()
+    @spec select(t(), atom() | [{:weighted, [{atom(), number()}]}]) :: t()
     @spec tune(t()) :: {:ok, Tune.Result.t()} | {:error, Exception.t()}
     @spec vary(t(), keyword() | map()) :: t()
-    @spec verify(t()) :: {:ok, map()} | {:error, Exception.t()}
+    @spec verify(t()) :: {:ok, verification()} | {:error, Exception.t()}
+    @type verification() :: %{
+            selected: :candidate | :baseline,
+            value: term(),
+            search: Tune.Result.t(),
+            validation: Tune.Comparison.t(),
+            test: Tune.Evaluation.t(),
+            calls: map()
+          }
   end
 end
