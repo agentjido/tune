@@ -186,7 +186,7 @@ defmodule Tune.MixProject do
       {:axon, "~> 0.9", only: :test},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9.0", only: :dev, runtime: false},
-      {:git_ops, "~> 2.12.4", only: :dev, runtime: false},
+      {:git_ops, "~> 2.13.0", only: :dev, runtime: false},
       {:plumbline, "~> 0.7.0", only: checks, runtime: false},
       {:excoveralls, "~> 0.18.5", only: :test},
       {:benchee, "~> 1.5", only: :test},
