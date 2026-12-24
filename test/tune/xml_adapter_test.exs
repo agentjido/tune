@@ -129,6 +129,44 @@ defmodule Tune.XMLAdapterTest do
     end
   end
 
+  test "rejects repeated, unclosed and untyped nested values and non-text replies" do
+    {:ok, signature} =
+      Signature.new(
+        inputs: [q: Zoi.string()],
+        outputs: [
+          fact: @fact,
+          rank: Zoi.union([Zoi.integer(), Zoi.boolean()])
+        ]
+      )
+
+    fact = "<text>t</text><source>s</source><score>null</score>"
+
+    assert {:ok, %{"fact" => %{"text" => "t", "source" => "s", "score" => nil}, "rank" => 2}} =
+             Adapter.XML.parse(
+               signature,
+               {:text, "<fact><note>n</note>#{fact}</fact><rank>2</rank>"},
+               []
+             )
+
+    cases = [
+      {"<fact>#{fact}<text>u</text></fact><rank>1</rank>", "fact.text appears more than once"},
+      {"<fact><text>t</text><source>s</fact><rank>1</rank>", "fact.source is not closed"},
+      {"<fact>#{fact}</fact><rank>\"high\"</rank>", "rank matches no allowed type"}
+    ]
+
+    for {reply, message} <- cases do
+      assert {:error, %Error.Output.Parse{} = error} =
+               Adapter.XML.parse(signature, {:text, reply}, [])
+
+      assert Exception.message(error) =~ message
+    end
+
+    assert {:error, %Error.Output.Parse{} = error} =
+             Adapter.XML.parse(signature, {:object, %{"rank" => 1}}, [])
+
+    assert Exception.message(error) =~ "expects a text reply"
+  end
+
   test "rejects string values that contain their own closing tag before rendering", ctx do
     assert {:error, %Error.Invalid.Input{message: message}} =
              Adapter.XML.render(

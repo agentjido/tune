@@ -96,6 +96,33 @@ defmodule Tune.SignatureTest do
     end
   end
 
+  describe "Tune.Field.new/1" do
+    test "keeps a field struct and takes the description from options or schema meta" do
+      assert {:ok, field} = Tune.Field.new({:answer, Zoi.string(), description: "Short"})
+      assert {:ok, ^field} = Tune.Field.new(field)
+
+      assert {:ok, %Tune.Field{name: "answer", description: "From meta"}} =
+               Tune.Field.new({"answer", Zoi.string(description: "From meta")})
+
+      assert Tune.Field.json_schema(field) == %{type: :string}
+    end
+
+    test "rejects invalid specifications, names, descriptions and schemas" do
+      cases = [
+        {:answer, "invalid field specification"},
+        {{nil, Zoi.string()}, "invalid field name"},
+        {{:answer, Zoi.string(), description: 1}, "description must be a string"},
+        {{:answer, "string"}, "answer: expected a Zoi schema"},
+        {{:answer, %URI{}}, "answer: unsupported schema"}
+      ]
+
+      for {spec, message} <- cases do
+        assert {:error, %Error.Invalid.Definition{} = error} = Tune.Field.new(spec)
+        assert Exception.message(error) =~ message
+      end
+    end
+  end
+
   describe "normalize_inputs/2" do
     setup do
       %{
