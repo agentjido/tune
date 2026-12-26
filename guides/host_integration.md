@@ -65,7 +65,7 @@ A bare `%Tune.Prediction{}` is treated as plain output. Wrap it in
 
 The rest of this guide calls a model. This module stands in for the provider.
 It serves fixed OpenAI-compatible replies to ReqLLM through an in-process Plug,
-so the guide runs offline. Add `{:plug, "~> 1.20 and >= 1.20.4"}` to your
+so the guide runs offline. Add `{:plug, "~> 1.21"}` to your
 project's dependencies. In your application, pass a real model spec and let
 the host supply the credentials.
 

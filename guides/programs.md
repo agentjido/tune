@@ -6,7 +6,7 @@ ordinary Elixir code. This guide builds a two-step support program, runs it,
 reads the recorded steps, and updates one predictor the way a search does.
 
 Every model call in this guide goes to a scripted transport, so the code runs
-offline with no credentials. Add `{:plug, "~> 1.20 and >= 1.20.4"}` to your
+offline with no credentials. Add `{:plug, "~> 1.21"}` to your
 project's dependencies to run the scripted examples.
 
 ## Start with one predictor
