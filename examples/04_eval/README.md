@@ -11,6 +11,7 @@ Evaluate saved and live application results, account for failures, and make a re
 - [04_05 Supervise evaluation in the background](04_05_background_evaluation/README.md). Start evaluation under a host Task.Supervisor and publish application progress and reports.
 - [04_06 Gate a release on paired evidence](04_06_paired_release/README.md). Require all score pairs, a correct critical route and a higher mean.
 - [04_07 Check agent evidence](04_07_agent_evidence/README.md). Check each ticket and compare two tool budgets on the same trials.
+- [04_08 Bind release evidence to the candidate commit](04_08_release_evidence/README.md). Hold a release when the independent check is missing, failed or from an older commit.
 
 ## Run with Plumbline
 
