@@ -1,8 +1,9 @@
 # Kiln CI
 
-This review branch describes the proposed Kiln check. Keep the existing
-GitHub-hosted checks enabled during the pilot. The commands below reproduce
-the test sequence without access to the controller.
+The `Kiln / CI` commit status shows the result of a private Kiln job.
+During the pilot, Kiln accepts non-forced pushes by the approved account
+to `main` and `kiln/verify-ci`. The job checks the exact source commit.
+Keep GitHub-hosted checks enabled for pull requests and forks.
 
 The worker checks formatting, compiles with warnings as errors and runs
 the test suite on Elixir 1.20 and OTP 29. To repeat the checks locally,
