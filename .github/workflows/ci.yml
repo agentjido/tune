@@ -43,10 +43,10 @@ jobs:
           test "$(nproc)" = 4
           test -z "${KILN_DATABASE_URL:-}${KILN_SECRET:-}${GH_TOKEN:-}${AMP_ORB_PROVIDER_TOKEN:-}"
           elixir --version
-          cache="$HOME/.cache/kiln-tune-native/$(elixir -e 'IO.write(System.otp_release() <> "-" <> System.version())')/$(git rev-parse HEAD:mix.lock)"
+          cache="$HOME/.cache/kiln-tune-native-v2/$(elixir -e 'IO.write(System.otp_release() <> "-" <> System.version())')/$(git rev-parse HEAD:mix.lock)"
           mkdir -p "$cache/deps" "$cache/_build"
-          ln -s "$cache/deps" deps
-          ln -s "$cache/_build" _build
+          echo "MIX_DEPS_PATH=$cache/deps" >> "$GITHUB_ENV"
+          echo "MIX_BUILD_ROOT=$cache/_build" >> "$GITHUB_ENV"
           echo "Cached BEAM files before compile: $(find "$cache/_build" -name '*.beam' | wc -l)"
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
