@@ -7,3 +7,5 @@ temporarily replaces the shared CI matrix for the runner test only.
 
 The first run starts with an empty Tune build cache. Check the number of
 cached BEAM files in the worker step and the runner ID in the job log.
+
+The second push checks cache reuse after suspension with the same lock file and test seed.
