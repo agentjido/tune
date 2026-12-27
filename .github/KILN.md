@@ -1,11 +1,10 @@
-# Tune CI review
+# Tune runner benchmark
 
-On `kiln/verify-ci`, a trusted push runs the Tune tests on a repository-scoped
-ephemeral Kiln runner. The test job uses Elixir 1.20 and OTP 29. Pull requests,
-merge queues and the Plumbline check use GitHub-hosted runners. This branch
-temporarily replaces the shared CI matrix for the runner test only.
-
-The first run starts with an empty Tune build cache. Check the number of
-cached BEAM files in the worker step and the runner ID in the job log.
-
-The second push checks cache reuse after suspension with the same lock file and test seed.
+Only approved first-attempt pushes by the maintainer on kiln/verify-ci
+use the repository worker. PRs, merge groups and reruns use hosted runners.
+The shared workflow and the Plumbline job use the same run label.
+The worker has GitHub connector access. Treat all code as trusted.
+Keep the signed hook paused outside the controlled benchmark.
+Review the commit and enroll its SHA in Kiln before each push.
+The eight commits have identical trees. Each pair measures one cold
+local cache and a subsequent wake from sleep with that cache retained.
