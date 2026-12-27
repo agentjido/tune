@@ -1,21 +1,9 @@
-# Kiln CI
+# Tune CI review
 
-The `Kiln / CI` commit status shows the result of a private Kiln job.
-During the pilot, Kiln accepts non-forced pushes by the approved account
-to `main` and `kiln/verify-ci`. The job checks the exact source commit.
-Keep GitHub-hosted checks enabled for pull requests and forks.
+On `kiln/verify-ci`, a trusted push runs the Tune tests on a repository-scoped
+ephemeral Kiln runner. The test job uses Elixir 1.20 and OTP 29. Pull requests,
+merge queues and the Plumbline check use GitHub-hosted runners. This branch
+temporarily replaces the shared CI matrix for the runner test only.
 
-The worker checks formatting, compiles with warnings as errors and runs
-the test suite on Elixir 1.20 and OTP 29. To repeat the checks locally,
-run these commands from the repository root.
-
-```sh
-export MIX_ENV=test
-mix deps.get --check-locked
-mix format --check-formatted
-mix compile --warnings-as-errors
-mix test --seed 0
-```
-
-A pull request or fork cannot select this worker. Keep the hosted test
-matrix and Plumbline checks enabled.
+The first run starts with an empty Tune build cache. Check the number of
+cached BEAM files in the worker step and the runner ID in the job log.

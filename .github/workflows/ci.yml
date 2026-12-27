@@ -4,7 +4,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [main, kiln/verify-ci]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,13 +16,41 @@ permissions:
 
 jobs:
   ci:
-    name: CI
-    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@fa16d77ff51210b52c1c283e96875eb9d5ca668c # v5
-    with:
-      quality_otp_version: "29"
-      quality_elixir_version: "1.20.4"
-      test_matrix: '[{"otp":"27","elixir":"1.18.4"},{"otp":"29","elixir":"1.20.4"}]'
-      docs_command: mix docs --warnings-as-errors
+    name: Tune tests
+    runs-on: >-
+      ${{ github.repository_id == '1458170763' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/kiln/verify-ci' &&
+          github.actor_id == '84222' && github.triggering_actor == 'mikehostetler' &&
+          format('kiln-{0}-{1}', github.run_id, github.run_attempt) || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - if: runner.environment == 'github-hosted'
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.5"
+      - name: Verify the Kiln worker and select the Mix cache
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          grep -Fxq "$GITHUB_REPOSITORY_ID $GITHUB_REPOSITORY" "$HOME/kiln-worker/binding"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(nproc)" = 4
+          test -z "${KILN_DATABASE_URL:-}${KILN_SECRET:-}${GH_TOKEN:-}${AMP_ORB_PROVIDER_TOKEN:-}"
+          elixir --version
+          cache="$HOME/.cache/kiln-tune-native/$(elixir -e 'IO.write(System.otp_release() <> "-" <> System.version())')/$(git rev-parse HEAD:mix.lock)"
+          mkdir -p "$cache/deps" "$cache/_build"
+          ln -s "$cache/deps" deps
+          ln -s "$cache/_build" _build
+          echo "Cached BEAM files before compile: $(find "$cache/_build" -name '*.beam' | wc -l)"
+      - run: mix deps.get --check-locked
+      - run: mix compile --warnings-as-errors
+      - run: mix test --seed 0
 
   standard:
     name: Plumbline standard
