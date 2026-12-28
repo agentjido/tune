@@ -14,11 +14,13 @@ version, searches for a better one, checks the winner on held-out cases and
 exports what it learned as JSON.
 
 Tune is a standalone library and does not require Jido. It sends model calls
-through ReqLLM, and Jido applications evaluate agents by passing a run function.
+through [ReqLLM](https://hexdocs.pm/req_llm/), and Jido applications evaluate
+agents by passing a run function.
 [Documentation](https://hexdocs.pm/tune/0.6.0/) · [Jido ecosystem](https://jido.run/ecosystem)
 
-> **Status:** Tune 0.6.0 is a pre-1.0 beta. A minor release can change the
-> API, so pin `~> 0.6.0`. See [Versions and support](#versions-and-support).
+> **Status:** Tune 0.6.0 is a pre-1.0 beta. Adopt it with a `~> 0.6.0` pin,
+> because a minor release can change the API. Users of 0.5 should upgrade.
+> See [Versions and support](#versions-and-support).
 
 ## Why Tune?
 
@@ -58,8 +60,8 @@ end
 ```
 
 Run `mix deps.get`. Studies of plain Elixir functions need nothing else. LLM
-programs call a model through [ReqLLM](https://hexdocs.pm/req_llm/), which
-needs that provider's credentials, such as `OPENAI_API_KEY`.
+programs call a model through ReqLLM, which needs that provider's
+credentials, such as `OPENAI_API_KEY`.
 
 ## Quick start
 
