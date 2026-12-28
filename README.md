@@ -18,9 +18,9 @@ through [ReqLLM](https://hexdocs.pm/req_llm/), and Jido applications evaluate
 agents by passing a run function.
 [Documentation](https://hexdocs.pm/tune/0.6.0/) · [Jido ecosystem](https://jido.run/ecosystem)
 
-> **Status:** Tune 0.6.0 is a pre-1.0 beta. Adopt it with a `~> 0.6.0` pin,
-> because a minor release can change the API. Users of 0.5 should upgrade.
-> See [Versions and support](#versions-and-support).
+> **Status:** Tune 0.6.0 is a pre-1.0 beta. Adopt it with `{:tune, "~> 0.6.0"}`,
+> because a minor release can change the API. Users of earlier releases should
+> upgrade. See [Versions and support](#versions-and-support).
 
 ## Why Tune?
 
@@ -573,18 +573,18 @@ tunes a question-answering prompt and reports held-out accuracy and model calls.
 
 ## Versions and support
 
-- Current release: 0.6.0, installed with `{:tune, "~> 0.6.0"}`. Tune is
+- Current release: Tune 0.6.0, installed with `{:tune, "~> 0.6.0"}`. Tune is
   pre-1.0, and versions come from Conventional Commits: a breaking change
-  raises the minor version, so 0.7.0 can break the API. The `~> 0.6.0`
-  requirement accepts only 0.6 patch releases.
+  raises the minor version, so the next minor release can break the API.
+  That requirement accepts only patch releases of the current minor version.
 - Supported: Elixir 1.18 or later (`~> 1.18`). CI tests Elixir 1.18.4 on OTP
   27 and Elixir 1.20.4 on OTP 29.
 - Maintenance: features and fixes ship only in new releases from `main`;
   there are no maintenance branches. Security fixes apply to the latest
-  release only, so 0.5 and earlier get none. Upgrade to 0.6.0.
+  release only, so earlier releases get none. Upgrade to the current release.
 - Report security issues through
   [GitHub private vulnerability reporting](https://github.com/agentjido/tune/security/advisories/new),
-  as [SECURITY.md](https://github.com/agentjido/tune/blob/v0.6.0/SECURITY.md)
+  as the [security policy](https://hexdocs.pm/tune/0.6.0/security.html)
   describes. Release notes are in the
   [changelog](https://hexdocs.pm/tune/0.6.0/changelog.html).
 

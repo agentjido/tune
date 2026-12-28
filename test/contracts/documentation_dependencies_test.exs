@@ -27,4 +27,26 @@ defmodule Tune.Contracts.DocumentationDependenciesTest do
 
     assert mismatches == [], Enum.join(mismatches, "\n")
   end
+
+  test "a release rewrites every Tune version in the README" do
+    current = Mix.Project.config()[:version]
+    parsed = Version.parse!(current)
+    next = to_string(%{parsed | minor: parsed.minor + 1, patch: 0})
+    managed = Config.Reader.read!("config/config.exs", env: :dev)[:git_ops][:managed_files]
+
+    rewritten =
+      for {"README.md", find, replace} <- managed, reduce: File.read!("README.md") do
+        text ->
+          assert String.contains?(text, find.(current)),
+                 "README.md has no #{inspect(find.(current))}, so the release would skip it"
+
+          String.replace(text, find.(current), replace.(next))
+      end
+
+    refute String.contains?(rewritten, current)
+    assert String.contains?(rewritten, "https://hexdocs.pm/tune/#{next}/getting_started.html")
+    assert String.contains?(rewritten, "Tune #{next} is a pre-1.0 beta")
+    assert String.contains?(rewritten, ~s({:tune, "~> #{next}"}))
+    assert String.contains?(rewritten, "tree/v#{next}/examples")
+  end
 end
