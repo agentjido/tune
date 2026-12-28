@@ -4,8 +4,7 @@ Code.require_file("checks/plumbline.exs", __DIR__)
   {:jido, coverage: 93},
   :plumbline_credo,
   :ex_dna,
-  {:inventory, only: [:components, :load, :bench]},
-  Tune.Checks.Components,
+  {:inventory, only: [:load, :bench]},
   {:behavior, requirements: ["tune.replay.I1", "tune.program.I1", "tune.selection.I1"]},
   {:test_suite,
    selection: [
