@@ -449,8 +449,9 @@ offline lesson that tests each workflow.
 - **Demonstrations**: few-shot strategies such as `:labeled_few_shot`,
   `:bootstrap_few_shot` and `:knn_few_shot` pick examples from `train`. The
   bootstrap variants call a teacher model.
-- **Instructions**: prompt search such as `:copro`, `:mipro_v2`, `:simba` and
-  `:gepa` rewrites instructions with a separate proposal model.
+- **Instructions**: prompt search such as `:copro`, `:mipro_v2` and `:gepa`
+  rewrites instructions with a separate proposal model. `:mipro_v2` searches
+  demonstrations at the same time.
 - **Declared values**: `:playbook` and `:anything` revise one JSON value that
   your program declares as a `Tune.Parameter`.
 - **Ensembles**: `Tune.Ensemble` and `:ensemble` combine programs and vote.
@@ -534,36 +535,51 @@ how to run predictors inside your own agent loop.
 
 ## Documentation
 
+**Get started**
+
 - [Quickstart](https://hexdocs.pm/tune/0.6.0/getting_started.html): tune one
   setting step by step and load the saved JSON.
 - [`Tune`](https://hexdocs.pm/tune/0.6.0/Tune.html): the study builder and
   run functions.
-- [Programs](https://hexdocs.pm/tune/0.6.0/programs.html): build typed LLM
-  programs from several predictors.
+
+**Search and ship**
+
 - [Search API](https://hexdocs.pm/tune/0.6.0/optimizers.html): strategies,
   limits, objectives and verification.
+- [Programs](https://hexdocs.pm/tune/0.6.0/programs.html): build typed LLM
+  programs from several predictors.
 - [Artifacts](https://hexdocs.pm/tune/0.6.0/artifacts.html): what Tune saves
   and checks on load.
+
+**Evaluate and gate releases**
+
 - [Build an Eval Suite](https://hexdocs.pm/tune/0.6.0/build-an-eval-suite.html):
   score a support agent per case with coverage and failed rows.
 - [Gate a Release](https://hexdocs.pm/tune/0.6.0/gate-a-release.html): block a
   winner whose critical case regresses.
+
+**Coming from another tool**
+
 - [Compatibility](https://hexdocs.pm/tune/0.6.0/compatibility.html): how DSPy,
   GEPA, Jido Evolve and Axon workflows map to Tune.
 
 The source repository has numbered
 [offline examples](https://github.com/agentjido/tune/tree/v0.6.0/examples)
-that run with local fixtures or scripted ReqLLM replies.
+that run with local fixtures or scripted ReqLLM replies. From a checkout, the
+[bootstrap QA lesson](https://github.com/agentjido/tune/tree/v0.6.0/examples/01_dspy/01_03_bootstrap_qa)
+tunes a question-answering prompt and reports held-out accuracy and model calls.
 
 ## Versions and support
 
 - Current release: 0.6.0, installed with `{:tune, "~> 0.6.0"}`. Tune is
-  pre-1.0: a minor release such as 0.7.0 can break the API, and patch
-  releases within 0.6 do not.
+  pre-1.0, and versions come from Conventional Commits: a breaking change
+  raises the minor version, so 0.7.0 can break the API. The `~> 0.6.0`
+  requirement accepts only 0.6 patch releases.
 - Supported: Elixir 1.18 or later (`~> 1.18`). CI tests Elixir 1.18.4 on OTP
   27 and Elixir 1.20.4 on OTP 29.
-- Maintenance: only the latest release gets features, bug fixes and security
-  fixes. Older lines such as 0.5 get none; upgrade to 0.6.0.
+- Maintenance: features and fixes ship only in new releases from `main`;
+  there are no maintenance branches. Security fixes apply to the latest
+  release only, so 0.5 and earlier get none. Upgrade to 0.6.0.
 - Report security issues through
   [GitHub private vulnerability reporting](https://github.com/agentjido/tune/security/advisories/new),
   as [SECURITY.md](https://github.com/agentjido/tune/blob/v0.6.0/SECURITY.md)
@@ -580,4 +596,5 @@ that run with local fixtures or scripted ReqLLM replies.
 
 ## License
 
-[Apache-2.0](https://github.com/agentjido/tune/blob/main/LICENSE)
+Copyright 2026 Mike Hostetler. Tune is released under the
+[Apache-2.0](https://github.com/agentjido/tune/blob/main/LICENSE) license.
