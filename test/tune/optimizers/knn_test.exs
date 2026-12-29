@@ -55,6 +55,7 @@ defmodule Tune.Optimizers.KNNTest do
     {:ok, parameters} = Tune.Program.parameters(program)
     assert Map.keys(parameters) |> Enum.sort() == ["knn_pool", "root"]
     assert length(parameters["knn_pool"].value) == 3
+    assert program.inner.demos == []
   end
 
   test "different inputs receive demos from their nearest neighbors, and teacher calls are counted" do
@@ -126,21 +127,6 @@ defmodule Tune.Optimizers.KNNTest do
 
     assert result.calls == %{teacher: 3}
     assert Transport.requests(target) == []
-  end
-
-  test "runs leave the program unchanged" do
-    program = knn()
-    teacher = echo_teacher()
-    target = Transport.respond_with(fn _ -> Transport.chat(label: "billing") end)
-
-    {:ok, _} =
-      Tune.Runtime.run(program, %{ticket: "crash"},
-        model: config(target),
-        teacher: config(teacher),
-        max_model_calls: 5
-      )
-
-    assert program.inner.demos == []
   end
 
   test "an incompatible pool is rejected and an empty pool runs without demos" do

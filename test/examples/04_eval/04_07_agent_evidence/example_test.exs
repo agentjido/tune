@@ -88,10 +88,15 @@ defmodule Tune.Examples.AgentEvidenceTest do
     {:ok, report} = AgentEvidence.replay()
     assert report.guess.totals.calls == %{}
     assert report.verified.totals.calls == %{}
+    assert report.verified.passed
+    refute report.guess.passed
     assert report.forward.passed
     assert report.forward.metrics["answer"].mean == 0
     assert report.forward.metrics["completed"].mean == 1
+    assert report.forward.metrics["attempts"].mean == 0.25
+    assert report.forward.metrics["attempts"].interval_95 == nil
     refute report.reverse.passed
+    assert [_, _] = report.reverse.regressions
     assert report.reverse.metrics["completed"].mean == -1
     refute report.deleted.passed
     assert report.deleted.incomplete == 1

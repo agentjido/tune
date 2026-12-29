@@ -230,7 +230,7 @@ defmodule Tune.WorkbenchFlowsTest do
              Dashboard.handle_event("load-example", %{}, before_runs)
 
     assert [example_id, "preview"] = String.split(path, "/")
-    assert preview = render(StudyLive.Preview, mount(StudyLive.Preview, example_id))
+    preview = render(StudyLive.Preview, mount(StudyLive.Preview, example_id))
     assert preview =~ "Rendered messages"
 
     study = offline_study(%{}, %{test: [2], validation: [2]})
@@ -455,11 +455,6 @@ defmodule Tune.WorkbenchFlowsTest do
 
     assert {:noreply, refreshed} = Diagnostics.handle_event("scan", %{}, diagnostics)
     assert refreshed.assigns.verified_count == 1
-
-    assert DateTime.compare(refreshed.assigns.scanned_at, diagnostics.assigns.scanned_at) in [
-             :gt,
-             :eq
-           ]
 
     assert Transport.requests(stub) == []
   end

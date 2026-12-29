@@ -41,8 +41,16 @@ defmodule Tune.Contracts.ArtifactTest do
     %{report | value: program}
   end
 
-  test "an optimized QA program reloads into fresh code with the same values and provenance" do
+  setup_all do
     report = optimized()
+    {:ok, artifact} = Tune.dump(report)
+    {:ok, json} = Artifact.encode(artifact)
+    %{report: report, artifact: artifact, json: json}
+  end
+
+  test "an optimized QA program reloads into fresh code with the same values and provenance", %{
+    report: report
+  } do
     program = report.value
 
     assert {:ok, artifact} = Tune.dump(report)
@@ -66,12 +74,9 @@ defmodule Tune.Contracts.ArtifactTest do
     refute json =~ "req_http_options"
   end
 
-  test "encoding is canonical and stable" do
-    {:ok, artifact} = Tune.dump(optimized())
-    {:ok, first} = Artifact.encode(artifact)
+  test "encoding is canonical and stable", %{artifact: artifact, json: json} do
     {:ok, decoded} = Artifact.decode(JSON.encode!(wire(artifact)))
-    {:ok, second} = Artifact.encode(decoded)
-    assert first == second
+    assert Artifact.encode(decoded) == {:ok, json}
   end
 
   test "loads a version 1 generic artifact and validates the target contract" do
@@ -147,11 +152,6 @@ defmodule Tune.Contracts.ArtifactTest do
   end
 
   describe "mismatches apply nothing" do
-    setup do
-      {:ok, artifact} = Tune.dump(optimized())
-      %{artifact: artifact}
-    end
-
     test "a missing or extra entry", %{artifact: artifact} do
       missing = %{artifact | parameters: Map.delete(artifact.parameters, "lessons")}
 
@@ -197,9 +197,7 @@ defmodule Tune.Contracts.ArtifactTest do
           [put_in(demo["outputs"]["sources"], "not a list") | rest]
         end)
 
-      fresh = GroundedQA.new()
-      assert {:error, %Error.Invalid.Definition{}} = Tune.load(bad_demo, fresh)
-      assert fresh == GroundedQA.new()
+      assert {:error, %Error.Invalid.Definition{}} = Tune.load(bad_demo, GroundedQA.new())
 
       bad_value = put_in(artifact.parameters["lessons"]["value"], [1])
       assert {:error, %Error.Invalid.Definition{}} = Tune.load(bad_value, GroundedQA.new())
@@ -207,12 +205,6 @@ defmodule Tune.Contracts.ArtifactTest do
   end
 
   describe "decode" do
-    setup do
-      {:ok, artifact} = Tune.dump(optimized())
-      {:ok, json} = Artifact.encode(artifact)
-      %{artifact: artifact, json: json}
-    end
-
     test "rejects unknown versions, formats, fields, and kinds", %{artifact: artifact} do
       artifact = wire(artifact)
 
@@ -252,8 +244,7 @@ defmodule Tune.Contracts.ArtifactTest do
     end
   end
 
-  test "an artifact rejects provenance outside its data contract" do
-    {:ok, artifact} = Tune.dump(optimized())
+  test "an artifact rejects provenance outside its data contract", %{artifact: artifact} do
     attrs = Map.from_struct(artifact)
 
     assert {:error, %Error.Invalid.Definition{}} =

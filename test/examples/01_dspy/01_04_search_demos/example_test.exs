@@ -18,6 +18,8 @@ defmodule Tune.Examples.SearchDemosTest do
     assert length(trials) == 12
     assert Enum.count(Enum.drop(trials, 3), fn {_choice, score} -> score == 1.0 end) > 4
     assert length(tpe.history) < length(trials)
+    assert tpe.complete?
+    assert tpe.calls.target == length(tpe.history) * 2
   end
 
   test "budget stop keeps the fully validated winner and charges the interrupted evaluation" do

@@ -256,48 +256,6 @@ defmodule Tune.Optimizers.SearchTest do
     end
   end
 
-  describe "BootstrapFewShotWithOptuna" do
-    test "modeled suggestions find the example set that validates best" do
-      stub =
-        target(fn prompt, _user ->
-          if has_demo?(prompt, "ticket 5"), do: "billing", else: "bug"
-        end)
-
-      assert {:ok, best, report} =
-               Tune.TestSupport.Search.run(classifier(),
-                 search:
-                   {BootstrapFewShotWithOptuna,
-                    accept_score: 1.0,
-                    max_bootstrapped_demos: 1,
-                    max_labeled_demos: 0,
-                    num_demo_sets: 6,
-                    num_trials: 12,
-                    n_startup: 3},
-                 train: train(6),
-                 validation: val(2),
-                 metric: &metric/2,
-                 model: config(stub),
-                 teacher: config(teacher()),
-                 model_calls: 200,
-                 seed: 11
-               )
-
-      assert report.complete?
-      assert report.best.evaluation.selected_score == 1.0
-      assert [%{inputs: %{"ticket" => "ticket 5"}}] = best.demos
-
-      trials = report.metadata.notes.trials
-      assert length(trials) == 12
-      winning = for {choice, 1.0} <- trials, do: choice
-      after_startup = trials |> Enum.drop(3) |> Enum.map(&elem(&1, 0))
-      assert Enum.count(after_startup, &(&1 in winning)) > length(after_startup) / 2
-
-      evaluated = Enum.count(report.history)
-      assert evaluated < 12
-      assert report.calls.target == evaluated * 2
-    end
-  end
-
   test "zero demo limits suppress all teacher requests even for shuffled candidates" do
     for {optimizer, opts} <- [
           {BootstrapFewShotWithRandomSearch, [num_candidate_programs: 1]},

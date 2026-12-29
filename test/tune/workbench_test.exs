@@ -48,8 +48,9 @@ defmodule Tune.WorkbenchTest do
     end
   end
 
-  test "the support example replays three real sets of recorded trials with no model calls" do
+  test "the support example replays, pairs, pages and reruns its trials offline", %{conn: conn} do
     assert {:ok, %{baseline: base, grid: grid, gepa: best}} = Tune.UI.Examples.open_agent()
+
     assert [study] = Store.list_studies()
     assert study.recipe == "agent_traces"
 
@@ -63,22 +64,8 @@ defmodule Tune.WorkbenchTest do
       assert Enum.count(observations, &(&1.scores.completed == 1)) == passed
     end
 
-    [row | _] = study.data.test
-
-    assert {:error, %{message: message}} =
-             Store.update_study(study.id, %{data: %{test: [row, row]}})
-
-    assert message =~ "duplicate"
-    missing = put_in(row.metadata.evidence_complete, false)
-    assert {:ok, updated} = Store.update_study(study.id, %{data: %{test: [missing]}})
-    assert {:ok, run} = Tune.UI.Runner.start(updated, :evaluate)
-    assert [%{score_errors: %{completed: _}}] = finished(run.id).result.observations
-  end
-
-  test "compatible saved runs pair by trial, reject changed references and keep missing evidence visible" do
-    assert {:ok, runs} = Tune.UI.Examples.open_agent()
-    left = finished(runs.baseline.id)
-    right = finished(runs.gepa.id)
+    left = finished(base.id)
+    right = finished(best.id)
     assert {:ok, report} = Tune.UI.Inspection.pair(left, right)
     assert report.metrics.completed.paired_count == 90
     assert report.metrics.completed.counts == %{improved: 60, tied: 30}
@@ -102,6 +89,71 @@ defmodule Tune.WorkbenchTest do
 
     refute incomplete.complete?
     assert incomplete.metrics.completed.counts.unpaired == 1
+
+    assert left.progress.rows == 90
+    {:ok, page, _} = live(conn, "/runs/#{base.id}")
+    assert has_element?(page, "#row-results", "30 / 90 passed")
+    assert has_element?(page, "#row-results", "1–10 of 90")
+    assert has_element?(page, "#row-results", "T-6-ground#1")
+    page |> element("#next-rows") |> render_click()
+    assert has_element?(page, "#row-results", "11–20 of 90")
+    refute has_element?(page, "#row-results", "T-6-ground#1")
+    page |> form("#row-filter", outcome: "fail") |> render_change()
+    assert has_element?(page, "#row-results", "1–10 of 60")
+    refute has_element?(page, "#row-results", "T-6-restricted#1")
+    page |> form("#row-filter", query: "T-6-lookup") |> render_change()
+    assert has_element?(page, "#row-results", "1–3 of 3")
+    assert has_element?(page, "#row-results", "T-6-lookup#2")
+
+    path =
+      "/runs/#{best.id}/compare?baseline=#{base.id}&case=T-6-lookup&trial=2&view=raw"
+
+    assert {:ok, page, _} = live(conn, path)
+    assert has_element?(page, "#trial-form option[selected]", "Trial 2")
+    assert has_element?(page, "#tab-raw[aria-pressed='true']")
+    assert {:ok, runs, _} = live(conn, "/runs")
+    assert has_element?(runs, ~s(a[href="#{path}"]), "Baseline")
+    assert {:ok, overview, _} = live(conn, "/studies/#{study.id}")
+    assert has_element?(overview, ~s(a[href="#{path}"]), "Resume comparison")
+    assert length(Store.list_runs()) == 3
+
+    {:ok, runs, _} = live(conn, "/runs?candidate=#{grid.id}")
+    assert has_element?(runs, "#pair-form select[name=candidate] option[selected]", "Grid")
+
+    {:error, {:live_redirect, %{to: path}}} =
+      runs |> form("#pair-form", baseline: best.id) |> render_submit()
+
+    {:ok, compare, _} = live(conn, path)
+    assert has_element?(compare, "#baseline", "GEPA")
+    assert has_element?(compare, "#challenger", "Grid")
+    compare |> element("#show-matrix") |> render_click()
+    compare |> form("#case-filter", status: "regressed") |> render_change()
+    assert has_element?(compare, "#matrix", "T-6-retry")
+    refute has_element?(compare, "#matrix", "T-6-lookup")
+    compare |> element("#matrix button[data-id='T-6-retry'][data-trial='2']") |> render_click()
+    assert has_element?(compare, "#trial-form option[selected]", "Trial 2")
+    assert has_element?(compare, "#challenger", "Unavailable")
+    assert length(Store.list_runs()) == 3
+
+    assert {:error, {:live_redirect, %{to: again}}} =
+             compare |> element("#run-again") |> render_click()
+
+    [retry | _] = Store.list_runs()
+    assert again =~ retry.id
+
+    assert finished(retry.id).result.selected_score ==
+             finished(grid.id).result.selected_score
+
+    [row | _] = study.data.test
+
+    assert {:error, %{message: message}} =
+             Store.update_study(study.id, %{data: %{test: [row, row]}})
+
+    assert message =~ "duplicate"
+    missing = put_in(row.metadata.evidence_complete, false)
+    assert {:ok, updated} = Store.update_study(study.id, %{data: %{test: [missing]}})
+    assert {:ok, run} = Tune.UI.Runner.start(updated, :evaluate)
+    assert [%{score_errors: %{completed: _}}] = finished(run.id).result.observations
   end
 
   test "a visitor can replay the support demo, inspect a trial and filter the case list", %{
@@ -195,6 +247,17 @@ defmodule Tune.WorkbenchTest do
     assert restored == run.artifact
     {:ok, overview, _} = live(conn, "/studies/#{study.id}")
     assert has_element?(overview, "a", "Verification")
+    {:ok, _} = Store.update_study(study.id, %{name: "New routing", config: %{"threshold" => 10}})
+    {:ok, report, _} = live(conn, run_path)
+    assert has_element?(report, "#learned-values", "threshold")
+    assert has_element?(report, "#learned-values", "60")
+    assert {:ok, history, _} = live(conn, "/runs")
+    assert has_element?(history, ~s(a[href="/runs/#{run.id}"]), "Threshold 50 → 60")
+    {:ok, page, _} = live(conn, "/artifacts")
+    assert has_element?(page, "#artifact-#{run.id}", "Ticket routing")
+    assert has_element?(page, "#artifact-#{run.id}", "threshold")
+    assert has_element?(page, "#artifact-#{run.id}", "60")
+    assert has_element?(page, "#artifact-#{run.id}", "Verified")
   end
 
   test "the target form follows the recipe and editing the copy keeps the first study intact", %{
@@ -358,77 +421,6 @@ defmodule Tune.WorkbenchTest do
     assert Store.list_runs() == []
   end
 
-  test "experiment history pairs evaluations offline and drills into a failed matrix cell", %{
-    conn: conn
-  } do
-    {:ok, group} = Tune.UI.Examples.open_agent()
-    for run <- Map.values(group), do: finished(run.id)
-    {:ok, runs, _} = live(conn, "/runs?candidate=#{group.grid.id}")
-    assert has_element?(runs, "#pair-form select[name=candidate] option[selected]", "Grid")
-
-    {:error, {:live_redirect, %{to: path}}} =
-      runs |> form("#pair-form", baseline: group.gepa.id) |> render_submit()
-
-    {:ok, compare, _} = live(conn, path)
-    assert has_element?(compare, "#baseline", "GEPA")
-    assert has_element?(compare, "#challenger", "Grid")
-    compare |> element("#show-matrix") |> render_click()
-    compare |> form("#case-filter", status: "regressed") |> render_change()
-    assert has_element?(compare, "#matrix", "T-6-retry")
-    refute has_element?(compare, "#matrix", "T-6-lookup")
-    compare |> element("#matrix button[data-id='T-6-retry'][data-trial='2']") |> render_click()
-    assert has_element?(compare, "#trial-form option[selected]", "Trial 2")
-    assert has_element?(compare, "#challenger", "Unavailable")
-    assert length(Store.list_runs()) == 3
-
-    assert {:error, {:live_redirect, %{to: again}}} =
-             compare |> element("#run-again") |> render_click()
-
-    [retry | _] = Store.list_runs()
-    assert again =~ retry.id
-
-    assert finished(retry.id).result.selected_score ==
-             finished(group.grid.id).result.selected_score
-  end
-
-  test "an evaluation report pages through trials and filters failed checks", %{conn: conn} do
-    {:ok, group} = Tune.UI.Examples.open_agent()
-    run = finished(group.baseline.id)
-    assert run.progress.rows == 90
-    {:ok, page, _} = live(conn, "/runs/#{run.id}")
-    assert has_element?(page, "#row-results", "30 / 90 passed")
-    assert has_element?(page, "#row-results", "1–10 of 90")
-    assert has_element?(page, "#row-results", "T-6-ground#1")
-    page |> element("#next-rows") |> render_click()
-    assert has_element?(page, "#row-results", "11–20 of 90")
-    refute has_element?(page, "#row-results", "T-6-ground#1")
-    page |> form("#row-filter", outcome: "fail") |> render_change()
-    assert has_element?(page, "#row-results", "1–10 of 60")
-    refute has_element?(page, "#row-results", "T-6-restricted#1")
-    page |> form("#row-filter", query: "T-6-lookup") |> render_change()
-    assert has_element?(page, "#row-results", "1–3 of 3")
-    assert has_element?(page, "#row-results", "T-6-lookup#2")
-  end
-
-  test "the artifact view identifies the selected learned value even if the study changes", %{
-    conn: conn
-  } do
-    {:ok, study} = Store.create_study(Tune.UI.Examples.routing())
-    {:ok, first} = Tune.UI.Runner.start(study, :verify)
-    assert finished(first.id).artifact.parameters == %{"threshold" => 60}
-    {:ok, _} = Store.update_study(study.id, %{name: "New routing", config: %{"threshold" => 10}})
-    {:ok, report, _} = live(conn, "/runs/#{first.id}")
-    assert has_element?(report, "#learned-values", "threshold")
-    assert has_element?(report, "#learned-values", "60")
-    assert {:ok, history, _} = live(conn, "/runs")
-    assert has_element?(history, ~s(a[href="/runs/#{first.id}"]), "Threshold 50 → 60")
-    {:ok, page, _} = live(conn, "/artifacts")
-    assert has_element?(page, "#artifact-#{first.id}", "Ticket routing")
-    assert has_element?(page, "#artifact-#{first.id}", "threshold")
-    assert has_element?(page, "#artifact-#{first.id}", "60")
-    assert has_element?(page, "#artifact-#{first.id}", "Verified")
-  end
-
   test "the home gallery has an offline example for saved responses", %{conn: conn} do
     {:ok, home, _} = live(conn, "/")
     {:error, {:live_redirect, %{to: path}}} = home |> element("#responses-demo") |> render_click()
@@ -483,25 +475,6 @@ defmodule Tune.WorkbenchTest do
     {:ok, metrics, _} = live(conn, "/studies/#{study.id}/metrics")
     metrics |> form("#metrics", metrics: %{assertion: "none", value: "stale"}) |> render_submit()
     assert Store.get_study(study.id).config["value"] == ""
-  end
-
-  test "a comparison can be resumed from the study and experiments without a new run", %{
-    conn: conn
-  } do
-    {:ok, group} = Tune.UI.Examples.open_agent()
-    for run <- Map.values(group), do: finished(run.id)
-
-    path =
-      "/runs/#{group.gepa.id}/compare?baseline=#{group.baseline.id}&case=T-6-lookup&trial=2&view=raw"
-
-    assert {:ok, page, _} = live(conn, path)
-    assert has_element?(page, "#trial-form option[selected]", "Trial 2")
-    assert has_element?(page, "#tab-raw[aria-pressed='true']")
-    assert {:ok, runs, _} = live(conn, "/runs")
-    assert has_element?(runs, ~s(a[href="#{path}"]), "Baseline")
-    assert {:ok, overview, _} = live(conn, "/studies/#{group.gepa.study_id}")
-    assert has_element?(overview, ~s(a[href="#{path}"]), "Resume comparison")
-    assert length(Store.list_runs()) == 3
   end
 
   test "a regression filter selects the affected trial when outcomes vary within a case", %{

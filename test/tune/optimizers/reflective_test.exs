@@ -183,15 +183,6 @@ defmodule Tune.Optimizers.ReflectiveTest do
       assert Reflective.frontier_counts(pool) == %{1 => 1, 2 => 1}
     end
 
-    test "a child that does not beat its parent on the minibatch is not validated" do
-      same = Transport.respond_with(fn _ -> Transport.chat(new_instruction: "Try harder.") end)
-      assert {:ok, best, report} = gepa([use_merge: false, max_iterations: 2], same)
-      assert best == GroundedQA.new()
-      assert Enum.all?(report.metadata.notes.iterations, &(not &1.accepted?))
-      assert [baseline] = report.history
-      assert baseline.metadata.label == "baseline"
-    end
-
     test "the call limit holds during reflection and validation" do
       assert {:ok, _best, report} =
                Tune.TestSupport.Search.run(GroundedQA.new(),

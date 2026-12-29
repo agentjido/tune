@@ -31,16 +31,4 @@ defmodule Tune.Contracts.InputValidationTest do
                request_options: [tools: []]
              )
   end
-
-  test "rejects invalid genetic search settings before opening a data factory" do
-    assert {:error, %Error.Invalid.Option{option: :genetic, message: message}} =
-             Tune.new(%{value: 0}, run: fn target, input -> target.value + input end)
-             |> Tune.data(validation: fn -> flunk("the search must validate settings first") end)
-             |> Tune.vary(value: 0..1)
-             |> Tune.score(:value, & &1)
-             |> Tune.search(:genetic, population_size: 0)
-             |> Tune.tune()
-
-    assert message =~ "population_size"
-  end
 end

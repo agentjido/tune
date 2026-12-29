@@ -39,12 +39,6 @@ defmodule Tune.Contracts.FailurePathsTest do
 
     assert {:error, %Error.Invalid.Option{option: :data, message: "comparison data is empty"}} =
              study |> Tune.data(test: []) |> Tune.compare(winner, split: :test)
-
-    assert {:ok, %{case_ids: [], complete?: true}} =
-             study
-             |> Tune.data(test: [1])
-             |> Tune.limit(cases: 0)
-             |> Tune.compare(winner, split: :test)
   end
 
   test "a program failure after dispatch preserves the shared call budget", %{
@@ -665,6 +659,7 @@ defmodule Tune.Contracts.FailurePathsTest do
     seeds = for value <- 0..2, do: %{value: value, fixed: :original}
 
     for {opts, expected} <- [
+          {[population_size: 0], "population_size"},
           {[population_size: 2, initial_population: [hd(seeds)]], "exactly population_size"},
           {[population_size: 2, elitism: 3], "elitism"},
           {[initial_population: [%{value: 1, fixed: :changed}]], "outside declared variations"},

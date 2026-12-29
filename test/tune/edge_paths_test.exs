@@ -138,19 +138,6 @@ defmodule Tune.EdgePathsTest do
              |> Tune.evaluate()
   end
 
-  test "reject wrong search strategy before any work" do
-    generic = Tune.new(%{a: 1}, run: & &1)
-
-    for study <- [
-          generic,
-          Tune.search(generic, :unknown),
-          Tune.search(generic, :genetic),
-          generic |> Tune.vary(a: :invalid) |> Tune.search(:genetic)
-        ] do
-      assert {:error, _} = Tune.tune(study)
-    end
-  end
-
   test "preview selects a predictor, rejects non-predictor parameters and incompatible programs" do
     {:ok, base} =
       Predictor.new(signature: [inputs: [q: Zoi.string()], outputs: [a: Zoi.string()]])
@@ -161,8 +148,6 @@ defmodule Tune.EdgePathsTest do
     {:ok, program} = Tune.KNN.new(base, pool: [])
     assert {:error, _} = Tune.KNN.new(program, pool: [])
     assert {:error, _} = Tune.preview(Tune.new(base), %{})
-    assert {:error, _} = Tune.tune(Tune.new(base))
-    assert {:error, _} = Tune.new(base) |> Tune.search(:unknown) |> Tune.tune()
 
     config = [
       adapter: Tune.Adapter.Chat,

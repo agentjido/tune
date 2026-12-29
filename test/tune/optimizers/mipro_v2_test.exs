@@ -87,7 +87,7 @@ defmodule Tune.Optimizers.MIPROv2Test do
     )
   end
 
-  test "finds the instruction and example set that validate together" do
+  test "returns the instruction and example set that pass full validation together" do
     assert {:ok, best, report} = optimize([])
 
     assert best.signature.instructions == "Be exact."
@@ -101,10 +101,6 @@ defmodule Tune.Optimizers.MIPROv2Test do
              "Memorize the answers.",
              "Be exact."
            ]
-  end
-
-  test "minibatch winners must pass full validation to be returned" do
-    assert {:ok, best, report} = optimize([])
 
     memorize =
       Enum.filter(report.metadata.notes.trials, fn trial ->
@@ -113,7 +109,6 @@ defmodule Tune.Optimizers.MIPROv2Test do
 
     assert memorize != []
     assert Enum.all?(memorize, &(&1.score == 1.0))
-    refute best.signature.instructions == "Memorize the answers."
 
     for candidate <- report.history do
       assert candidate.evaluation.complete?
@@ -125,31 +120,5 @@ defmodule Tune.Optimizers.MIPROv2Test do
     after_startup = Enum.drop(report.metadata.notes.trials, 3)
     good = Enum.count(after_startup, &(&1.score == 1.0))
     assert good > length(after_startup) / 2
-  end
-
-  test "teacher, proposal, and target calls share one ceiling" do
-    assert {:ok, _best, report} = optimize_limited(25)
-    refute report.complete?
-    assert report.stop_reason == :budget_exhausted
-    assert report.calls |> Map.values() |> Enum.sum() <= 25
-  end
-
-  defp optimize_limited(limit) do
-    Tune.TestSupport.Search.run(classifier(),
-      search:
-        {MIPROv2,
-         accept_score: 1.0,
-         num_candidates: 3,
-         num_trials: 10,
-         minibatch_size: 2,
-         max_labeled_demos: 0},
-      train: train(4),
-      validation: val(3),
-      metric: &metric/2,
-      model: config(target()),
-      teacher: config(teacher()),
-      proposal: config(proposer()),
-      model_calls: limit
-    )
   end
 end

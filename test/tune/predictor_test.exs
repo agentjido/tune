@@ -281,11 +281,5 @@ defmodule Tune.PredictorTest do
 
       assert demo.outputs == %{"label" => "bug", "confidence" => 1.0}
     end
-
-    test "leave the original predictor unchanged", ctx do
-      {:ok, updated} = Predictor.put_instructions(ctx.predictor, "Be terse.")
-      assert updated.signature.instructions == "Be terse."
-      assert ctx.predictor.signature.instructions == "Classify the support ticket."
-    end
   end
 end

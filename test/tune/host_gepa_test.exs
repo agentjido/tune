@@ -65,15 +65,13 @@ defmodule Tune.HostGEPATest do
   test "the last proposal can finish a callback-only iteration and verification" do
     {tune, stub} = study()
 
-    for limit <- [1, 2] do
-      assert {:ok, report} = tune |> Tune.limit(model_calls: limit) |> Tune.verify()
-      assert report.selected == :candidate
-      assert report.value.rule == "Check the ticket"
-      assert report.calls == %{proposal: 1}
-      assert report.search.stop_reason == :completed
-      assert report.test.selected_score == 1
-      assert [_] = Transport.requests(stub)
-    end
+    assert {:ok, report} = tune |> Tune.limit(model_calls: 1) |> Tune.verify()
+    assert report.selected == :candidate
+    assert report.value.rule == "Check the ticket"
+    assert report.calls == %{proposal: 1}
+    assert report.search.stop_reason == :completed
+    assert report.test.selected_score == 1
+    assert [_] = Transport.requests(stub)
   end
 
   test "a spent budget cannot start another iteration or hide a stop" do

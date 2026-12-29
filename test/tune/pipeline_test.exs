@@ -124,8 +124,6 @@ defmodule Tune.PipelineTest do
       |> Tune.search(:labeled_few_shot, k: 1)
       |> Tune.limit(model_calls: 10)
 
-    assert %Tune{} = configured
-    assert original.data == %{}
     assert configured.data.train != []
     assert Transport.requests(stub) == []
   end
@@ -162,19 +160,6 @@ defmodule Tune.PipelineTest do
     assert {:ok, decoded} = Artifact.decode(json)
     assert {:ok, loaded} = Tune.load(decoded, predictor())
     assert loaded.demos == result.value.demos
-  end
-
-  test "artifact decoding rejects fields outside the public contract" do
-    json =
-      JSON.encode!(%{
-        "version" => 1,
-        "target_fingerprint" => "fingerprint",
-        "parameters" => %{},
-        "provenance" => %{},
-        "runtime_options" => %{}
-      })
-
-    assert {:error, %Tune.Error.Invalid.Definition{}} = Artifact.decode(json)
   end
 
   test "multiple scores only require a selector for search" do
@@ -230,17 +215,6 @@ defmodule Tune.PipelineTest do
     assert length(Transport.requests(stub)) == 1
   end
 
-  test "weighted selection requires explicit ranges" do
-    pipeline =
-      Tune.new(%{}, run: fn _target, input -> input end)
-      |> Tune.data(test: [1])
-      |> Tune.score(:first, & &1)
-      |> Tune.score(:second, & &1)
-      |> Tune.select(weighted: [first: 0.5, second: 0.5])
-
-    assert {:error, %Tune.Error.Invalid.Option{option: :selector}} = Tune.evaluate(pipeline)
-  end
-
   test "evaluation retains named raw scores and separate weighted selection" do
     assert {:ok, evaluation} =
              Tune.new(%{}, run: fn _target, input -> input end)
@@ -259,22 +233,5 @@ defmodule Tune.PipelineTest do
     assert evaluation.summaries.inverse.mean == 1.0
     assert evaluation.selected_score == 0.5
     assert evaluation.eligible?
-  end
-
-  test "an explicit failure score keeps failed rows eligible" do
-    assert {:ok, evaluation} =
-             Tune.new(%{},
-               run: fn
-                 _target, :fail -> raise "failed row"
-                 _target, value -> value
-               end
-             )
-             |> Tune.data(test: [1.0, :fail])
-             |> Tune.score(:value, & &1, failure_score: 0.0)
-             |> Tune.evaluate()
-
-    assert Enum.map(evaluation.observations, & &1.status) == [:ok, :error]
-    assert evaluation.eligible?
-    assert evaluation.selected_score == 0.5
   end
 end

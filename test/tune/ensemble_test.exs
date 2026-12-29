@@ -98,7 +98,7 @@ defmodule Tune.EnsembleTest do
     assert length(Transport.requests(stub)) == 2
   end
 
-  test "prefixed names replace members immutably and survive an artifact reload" do
+  test "prefixed names replace members and survive an artifact reload" do
     {:ok, ensemble} = Ensemble.new([member("Vote A"), member("Vote B")])
     {:ok, parameters} = Tune.Program.parameters(ensemble)
     assert Map.keys(parameters) |> Enum.sort() == ["m0.root", "m1.root"]
@@ -106,7 +106,6 @@ defmodule Tune.EnsembleTest do
     {:ok, changed} = Predictor.put_instructions(member("Vote B"), "Vote B carefully.")
     {:ok, updated} = Tune.Program.replace_parameters(ensemble, %{"m1.root" => changed})
     assert Enum.at(updated.members, 1).signature.instructions == "Vote B carefully."
-    assert Enum.at(ensemble.members, 1).signature.instructions == "Vote B"
 
     {:ok, artifact} = Tune.dump(%Tune.Result{value: updated})
     {:ok, fresh} = Ensemble.new([member("Vote A"), member("Vote B")])

@@ -57,7 +57,5 @@ defmodule Tune.Contracts.ProgramContractTest do
 
       assert message =~ expected
     end
-
-    assert program.parameters == %{"root" => predictor}
   end
 end

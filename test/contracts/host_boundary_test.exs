@@ -36,8 +36,6 @@ defmodule Tune.Contracts.HostBoundaryTest do
         [output: prepared.output] ++ request_options
       )
     end
-
-    def execute(%Prepared{}, :deny, _request_options), do: {:error, :denied_by_host}
   end
 
   test "prepare is pure and holds no credentials or request options", ctx do
@@ -60,11 +58,6 @@ defmodule Tune.Contracts.HostBoundaryTest do
     assert {:ok, step} = Predictor.finish(prepared, response)
     assert step.outputs == %{"answer" => "Because."}
     assert Transport.requests(stub) == []
-  end
-
-  test "host denial cannot produce a step", ctx do
-    {:ok, prepared} = Predictor.prepare(ctx.predictor, %{question: "Why?"}, ctx.config)
-    assert {:error, :denied_by_host} = Host.execute(prepared, :deny, [])
   end
 
   test "finish validates an offline response without transport", ctx do

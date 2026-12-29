@@ -31,13 +31,6 @@ defmodule Tune.VerificationTest do
     refute_received {:ran, 0, 0}
   end
 
-  test "a plain map with the report fields is still accepted by dump_verified/1" do
-    assert {:ok, report} = Tune.verify(study())
-    legacy = Map.from_struct(report)
-    assert Tune.dump_verified(legacy) == Tune.dump_verified(report)
-    assert {:error, _} = Tune.dump_verified(%{legacy | selected: :baseline})
-  end
-
   test "a loss or tie never exports the search challenger" do
     for input <- [0, 0.5] do
       tune = study() |> Tune.data(validation: [input], test: [2]) |> Tune.vary(v: [1])
@@ -53,6 +46,9 @@ defmodule Tune.VerificationTest do
   test "export checks the selected value, stage evidence and calls without rerunning" do
     assert {:ok, report} = Tune.verify(study())
     assert_received {:ran, 1, 0}
+    legacy = Map.from_struct(report)
+    assert Tune.dump_verified(legacy) == Tune.dump_verified(report)
+    assert {:error, _} = Tune.dump_verified(%{legacy | selected: :baseline})
 
     for bad <- [
           nil,

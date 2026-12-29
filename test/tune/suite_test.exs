@@ -169,41 +169,6 @@ defmodule Tune.SuiteTest do
     assert lo < 0.1 and hi > 0.1
   end
 
-  test "host evidence ties on the answer and detects the missed lookup in either direction" do
-    rules = [
-      answer: {%Check{kind: :equal, path: [:response], value: "open"}, :maximize, 1},
-      attempts: {%ToolUseCorrectness{}, :maximize, 1},
-      completed: {%ToolSuccess{}, :maximize, 1}
-    ]
-
-    [guess, verified] =
-      for name <- ["guess", "verified"] do
-        {:ok, [raw]} =
-          Suite.load(
-            Path.expand(
-              "../../examples/04_eval/04_07_agent_evidence/fixtures/#{name}.jsonl",
-              __DIR__
-            )
-          )
-
-        {:ok, row} = Tune.AgentTrace.parse(raw)
-        row
-      end
-
-    {:ok, a} = Suite.run([guess], rules)
-    {:ok, b} = Suite.run([verified], rules)
-    {:ok, c} = Suite.run([put_in(verified.output.tool_calls, nil)], rules)
-    assert b.passed and not a.passed
-    assert b.totals.calls == %{}
-    assert {:ok, %{passed: true, metrics: metrics}} = Suite.compare(a, b)
-    assert metrics["answer"].mean == 0
-    assert metrics["completed"].mean == 1
-    assert metrics["attempts"].mean == 0.25
-    assert metrics["attempts"].interval_95 == nil
-    assert {:ok, %{passed: false, regressions: [_, _]}} = Suite.compare(b, a)
-    assert {:ok, %{passed: false, incomplete: 1}} = Suite.compare(b, c)
-  end
-
   test "incomplete live evidence cannot pass and only scalar source references survive" do
     rule = [tool: {%ToolSuccess{}, :maximize, 1}]
 

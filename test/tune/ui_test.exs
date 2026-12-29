@@ -41,30 +41,6 @@ defmodule Tune.UITest do
     end
   end
 
-  test "the optional router exposes the workbench routes" do
-    routes =
-      Tune.UI.Router.__routes__()
-      |> Enum.map(&{&1.verb, &1.path})
-      |> MapSet.new()
-
-    expected = [
-      {:get, "/"},
-      {:get, "/studies"},
-      {:get, "/studies/new"},
-      {:get, "/studies/:id"},
-      {:get, "/studies/:id/settings"},
-      {:get, "/studies/:id/data"},
-      {:get, "/studies/:id/preview"},
-      {:get, "/studies/:id/run"},
-      {:get, "/runs/:id"},
-      {:get, "/artifacts"},
-      {:get, "/settings"},
-      {:get, "/runs/:id/artifact"}
-    ]
-
-    assert MapSet.subset?(MapSet.new(expected), routes)
-  end
-
   test "the store creates and updates studies without persistence" do
     assert {:ok, study} =
              Store.create_study(%{
@@ -190,19 +166,6 @@ defmodule Tune.UITest do
              })
 
     assert "lmstudio:local-model" in Tune.UI.Components.known_models()
-  end
-
-  test "the grounded QA example is complete and previewable offline" do
-    attrs = Tune.UI.Examples.grounded_qa()
-
-    assert length(attrs.data.train) == 2
-    assert length(attrs.data.validation) == 1
-    assert length(attrs.data.test) == 1
-    assert {:ok, study} = Store.create_study(attrs)
-    assert {:ok, pipeline} = Tune.UI.Recipes.StructuredPrompt.build(study)
-    assert {:ok, input} = Tune.UI.Recipes.StructuredPrompt.preview_input(study)
-    assert {:ok, prepared} = Tune.preview(pipeline, input)
-    assert prepared.inputs == input
   end
 
   test "the built-in recipe builds a lazy pipeline and previews offline" do

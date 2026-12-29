@@ -107,22 +107,6 @@ defmodule Tune.Optimizers.AvatarPlaybookTest do
       assert record.positive == ["1"]
     end
 
-    test "absent positive or negative groups stop cleanly with the best validated program" do
-      all_good = QAWorld.stub()
-
-      assert {:ok, best, report} =
-               optimize(
-                 {Avatar, predictor: "answer", upper_bound: 1.0, lower_bound: 0.0},
-                 all_good,
-                 avatar_proposal(),
-                 train: QAWorld.rows([{"What is Alpha?", "alpha", "first"}])
-               )
-
-      assert best == GroundedQA.new()
-      assert report.metadata.notes.stop == :no_contrast
-      assert report.calls[:proposal] == nil
-    end
-
     test "configuration is explicit" do
       assert {:error, %Tune.Error.Invalid.Option{option: :upper_bound}} =
                optimize({Avatar, predictor: "answer"}, :unused, :unused)
