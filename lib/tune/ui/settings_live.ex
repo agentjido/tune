@@ -194,7 +194,13 @@ if Code.ensure_loaded?(PhoenixPlayground) do
       doctor = ReqLLM.Doctor.run()
       checks = doctor["checks"]
       verified = verified_models()
-      models = Enum.uniq(ReqLLM.available_models() ++ Enum.map(verified, & &1.model))
+
+      listed =
+        ReqLLM.Providers.list()
+        |> Enum.map(&{&1, available_models([], [&1])})
+        |> Enum.reject(&match?({_provider, []}, &1))
+
+      models = Enum.uniq(Enum.flat_map(listed, &elem(&1, 1)) ++ Enum.map(verified, & &1.model))
       configured = check_detail(checks, "credentials.configuration", "configured_providers")
 
       credential_free =
@@ -210,7 +216,7 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         capabilities: @capabilities,
         capability_models:
           Map.new(@capabilities, fn {id, _label, requirements} ->
-            {id, MapSet.new(ReqLLM.available_models(require: requirements))}
+            {id, MapSet.new(available_models([require: requirements], Keyword.keys(listed)))}
           end),
         health: doctor["status"],
         verified: verified,

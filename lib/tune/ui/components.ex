@@ -305,7 +305,13 @@ if Code.ensure_loaded?(PhoenixPlayground) do
         |> Enum.filter(&is_binary/1)
         |> Enum.reject(&(&1 == ""))
 
-      Enum.uniq(ReqLLM.available_models() ++ study_models)
+      Enum.uniq(available_models() ++ study_models)
+    end
+
+    @doc "Lists configured ReqLLM models one provider at a time, which avoids a full catalog scan."
+    @spec available_models(keyword(), [atom()]) :: [String.t()]
+    def available_models(opts \\ [], providers \\ ReqLLM.Providers.list()) do
+      Enum.flat_map(providers, &ReqLLM.available_models([scope: &1] ++ opts))
     end
   end
 end
