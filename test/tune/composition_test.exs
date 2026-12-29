@@ -293,9 +293,10 @@ defmodule Tune.CompositionTest do
     test "remaining time decreases during the execution" do
       Execution.with_run(%{}, [models: %{}, timeout: 10_000], fn execution ->
         first = Execution.remaining_ms(execution)
-        Process.sleep(5)
-        assert Execution.remaining_ms(execution) < first
         assert first <= 10_000
+
+        assert Stream.repeatedly(fn -> Execution.remaining_ms(execution) end)
+               |> Enum.find(&(&1 != first)) < first
       end)
     end
 

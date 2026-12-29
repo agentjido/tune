@@ -429,7 +429,7 @@ defmodule Tune.Contracts.FailurePathsTest do
 
     blocked = fn ->
       send(owner, {:reader, self()})
-      Process.sleep(3_000)
+      Process.sleep(:infinity)
       [1]
     end
 
@@ -475,7 +475,7 @@ defmodule Tune.Contracts.FailurePathsTest do
         2 ->
           send(owner, {:reader, self()})
           :atomics.put(cancel, 1, 1)
-          Process.sleep(3_000)
+          Process.sleep(:infinity)
           %{id: "second", input: 2, output: 3}
       end)
 

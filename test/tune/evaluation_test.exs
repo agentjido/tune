@@ -282,7 +282,7 @@ defmodule Tune.EvaluationTest do
     stub = echo_stub()
 
     slow = fn example, _result ->
-      if example.input["text"] == "a", do: Process.sleep(3_000), else: 1
+      if example.input["text"] == "a", do: Process.sleep(:infinity), else: 1
     end
 
     assert {:ok, eval} =
@@ -306,7 +306,7 @@ defmodule Tune.EvaluationTest do
     warm_up(ctx.predictor)
 
     slow = fn example, _result ->
-      if example.input["text"] == "a", do: Process.sleep(3_000), else: 1
+      if example.input["text"] == "a", do: Process.sleep(:infinity), else: 1
     end
 
     assert {:ok, eval} =

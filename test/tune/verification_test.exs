@@ -34,7 +34,6 @@ defmodule Tune.VerificationTest do
   test "a plain map with the report fields is still accepted by dump_verified/1" do
     assert {:ok, report} = Tune.verify(study())
     legacy = Map.from_struct(report)
-    refute is_struct(legacy)
     assert Tune.dump_verified(legacy) == Tune.dump_verified(report)
     assert {:error, _} = Tune.dump_verified(%{legacy | selected: :baseline})
   end
