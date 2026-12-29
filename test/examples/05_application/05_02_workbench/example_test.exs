@@ -1,5 +1,5 @@
 defmodule Tune.Examples.WorkbenchTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :workbench
 
   @moduletag :example
 

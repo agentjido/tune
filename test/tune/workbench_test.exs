@@ -1,5 +1,7 @@
 defmodule Tune.WorkbenchTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :workbench
+
+  import Tune.TestSupport.Workbench
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
@@ -71,20 +73,6 @@ defmodule Tune.WorkbenchTest do
     assert {:ok, updated} = Store.update_study(study.id, %{data: %{test: [missing]}})
     assert {:ok, run} = Tune.UI.Runner.start(updated, :evaluate)
     assert [%{score_errors: %{completed: _}}] = finished(run.id).result.observations
-  end
-
-  defp finished(id, attempts \\ 1_000)
-  defp finished(_id, 0), do: flunk("run did not finish")
-
-  defp finished(id, left) do
-    case Store.get_run(id) do
-      %{status: state} when state in [:queued, :running] ->
-        Process.sleep(10)
-        finished(id, left - 1)
-
-      run ->
-        run
-    end
   end
 
   test "compatible saved runs pair by trial, reject changed references and keep missing evidence visible" do

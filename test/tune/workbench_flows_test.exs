@@ -1,5 +1,7 @@
 defmodule Tune.WorkbenchFlowsTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :workbench
+
+  import Tune.TestSupport.Workbench
 
   alias Tune.Examples.Support.Transport
   alias Tune.UI.ArtifactLive.Index, as: Artifacts
@@ -486,19 +488,5 @@ defmodule Tune.WorkbenchFlowsTest do
 
   defp render(view, socket) do
     socket.assigns |> view.render() |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
-  end
-
-  defp finished(id, attempts \\ 1_000)
-  defp finished(id, 0), do: flunk("run did not finish: #{inspect(Store.get_run(id))}")
-
-  defp finished(id, remaining) do
-    case Store.get_run(id) do
-      %{status: status} = run when status in [:completed, :partial, :failed, :cancelled] ->
-        run
-
-      _ ->
-        Process.sleep(10)
-        finished(id, remaining - 1)
-    end
   end
 end

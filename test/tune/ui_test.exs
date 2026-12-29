@@ -1,5 +1,7 @@
 defmodule Tune.UITest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true, group: :workbench
+
+  import Tune.TestSupport.Workbench
 
   alias Tune.UI.Registry
   alias Tune.UI.Store
@@ -144,7 +146,7 @@ defmodule Tune.UITest do
     assert {:noreply, %{redirected: {:live, :redirect, %{to: "/runs/" <> run_id}}}} =
              runner.handle_event("start", %{"mode" => "evaluate"}, socket)
 
-    assert %{status: :partial, result: result, evidence: evidence} = finished_run(run_id)
+    assert %{status: :partial, result: result, evidence: evidence} = finished(run_id)
     refute result.complete?
     assert result.stop_reason == :model_call_limit
     assert [%{id: "saved", status: :skipped}] = result.observations
@@ -165,7 +167,7 @@ defmodule Tune.UITest do
              })
 
     assert {:ok, run} = Tune.UI.Runner.start(study, :tune)
-    assert %{status: :completed, result: result, evidence: evidence} = finished_run(run.id)
+    assert %{status: :completed, result: result, evidence: evidence} = finished(run.id)
 
     assert %{
              source: %{rows: 2, fingerprint: source},
@@ -250,7 +252,7 @@ defmodule Tune.UITest do
              artifact: %Tune.Artifact{} = artifact,
              progress: %{generations: 1}
            } =
-             finished_run(run.id)
+             finished(run.id)
 
     download =
       :get
@@ -290,7 +292,7 @@ defmodule Tune.UITest do
              view.handle_event("compare", %{"split" => "test"}, socket)
 
     assert %{status: :completed, result: result, progress: %{rows: 4}, evidence: evidence} =
-             finished_run(comparison_id)
+             finished(comparison_id)
 
     assert result.baseline.selected_score == 0
     assert result.challenger.selected_score == -5
@@ -331,19 +333,5 @@ defmodule Tune.UITest do
     view = Tune.UI.RunLive.Show
     assert {:ok, socket} = view.mount(%{"id" => id}, %{}, %Phoenix.LiveView.Socket{})
     socket.assigns |> view.render() |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
-  end
-
-  defp finished_run(id, attempts \\ 1_000)
-  defp finished_run(id, 0), do: Store.get_run(id)
-
-  defp finished_run(id, attempts) do
-    case Store.get_run(id) do
-      %{status: status} = run when status in [:completed, :partial, :failed, :cancelled] ->
-        run
-
-      _run ->
-        Process.sleep(10)
-        finished_run(id, attempts - 1)
-    end
   end
 end
