@@ -13,6 +13,7 @@ defmodule Tune.MixProject do
       description: @description,
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      test_elixirc_options: test_elixirc_options(),
       deps: deps(),
       test_coverage: [
         ignore_modules: [~r/^Tune\.(Examples|TestSupport)\./],
@@ -167,6 +168,12 @@ defmodule Tune.MixProject do
     [
       extra_applications: [:logger, :crypto]
     ]
+  end
+
+  defp test_elixirc_options do
+    if Version.match?(System.version(), ">= 1.20.0"),
+      do: [module_definition: :interpreted],
+      else: []
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support", "examples"]
