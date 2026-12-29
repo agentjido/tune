@@ -22,8 +22,8 @@ The selection contract checks both score directions, ties and small gains.
 Run `mix plumbline --only behavior` to check it. The separate
 `Tune.Checks.VerifiedExport` step uses the production build. It checks
 selection and JSON reload with different candidate orders, worker counts
-and test scores. Run it with
-`MIX_ENV=prod mix run --no-start checks/verified_export.exs`.
+and test scores. Its script lives in `.plumbline.exs`. Run it with
+`mix plumbline --only verified_export`.
 Both commands work offline after dependency setup.
 
 Keep the approved checks in `.plumbline.exs` and the public API contracts
