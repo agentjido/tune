@@ -194,7 +194,7 @@ defmodule Tune.MixProject do
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9.0", only: :dev, runtime: false},
       {:git_ops, "~> 2.13.0", only: :dev, runtime: false},
-      {:plumbline, "1.0.0-rc.1", only: checks, runtime: false},
+      {:plumbline, "1.0.0-rc.3", only: checks, runtime: false},
       {:excoveralls, "~> 0.18.5", only: :test},
       {:benchee, "~> 1.5", only: :test},
       {:reach, "~> 2.8", only: checks, runtime: false},
